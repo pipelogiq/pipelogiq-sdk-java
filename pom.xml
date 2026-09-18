@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" child.project.url.inherit.append.path="false">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.0</version><packaging>pom</packaging>
+  <name>Pipelogiq Java SDK</name><description>Java clients, workers and agent runtime for Pipelogiq.</description>
+  <url>https://github.com/pipelogiq/pipelogiq-sdk-java</url>
+  <developers><developer><id>pipelogiq</id><name>Pipelogiq</name><organization>Pipelogiq</organization><organizationUrl>https://github.com/pipelogiq</organizationUrl></developer></developers>
+  <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
+    <connection>scm:git:https://github.com/pipelogiq/pipelogiq-sdk-java.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/pipelogiq/pipelogiq-sdk-java.git</developerConnection>
+    <url>https://github.com/pipelogiq/pipelogiq-sdk-java</url>
+    <tag>v${project.version}</tag>
+  </scm>
+  <licenses><license><name>MIT License</name><url>https://opensource.org/licenses/MIT</url><distribution>repo</distribution></license></licenses>
+  <modules><module>sdk-core</module><module>sdk-http</module><module>sdk-amqp</module><module>sdk-agent</module><module>sdk-redis</module><module>sdk-postgres</module><module>sdk-testing</module><module>examples</module><module>integration-tests</module></modules>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <jackson.version>2.22.2</jackson.version><junit.version>5.14.4</junit.version>
+    <project.build.outputTimestamp>2026-09-16T00:00:00Z</project.build.outputTimestamp>
+  </properties>
+  <dependencyManagement><dependencies>
+    <dependency><groupId>com.fasterxml.jackson</groupId><artifactId>jackson-bom</artifactId><version>${jackson.version}</version><type>pom</type><scope>import</scope></dependency>
+    <dependency><groupId>org.junit</groupId><artifactId>junit-bom</artifactId><version>${junit.version}</version><type>pom</type><scope>import</scope></dependency>
+    <dependency><groupId>com.rabbitmq</groupId><artifactId>amqp-client</artifactId><version>5.36.0</version></dependency>
+    <dependency><groupId>redis.clients</groupId><artifactId>jedis</artifactId><version>8.0.1</version></dependency>
+    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><version>42.7.13</version></dependency>
+  </dependencies></dependencyManagement>
+  <build><plugins>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.16.0</version><configuration><parameters>true</parameters></configuration></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.6.0</version><configuration><useModulePath>false</useModulePath><trimStackTrace>false</trimStackTrace></configuration></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.4.2</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-source-plugin</artifactId><version>3.4.0</version><executions><execution><id>sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-javadoc-plugin</artifactId><version>3.12.0</version><configuration><doclint>all,-missing</doclint></configuration></plugin>
+  </plugins></build>
+  <profiles>
+    <profile>
+      <id>release</id>
+      <properties><central.skipPublishing>true</central.skipPublishing></properties>
+      <build><plugins>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId><artifactId>maven-javadoc-plugin</artifactId>
+          <executions><execution><id>release-javadocs</id><goals><goal>jar</goal></goals></execution></executions>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId><artifactId>maven-gpg-plugin</artifactId><version>3.2.8</version>
+          <configuration><signer>bc</signer><bestPractices>true</bestPractices></configuration>
+          <executions><execution><id>sign-release</id><phase>verify</phase><goals><goal>sign</goal></goals></execution></executions>
+        </plugin>
+        <plugin>
+          <groupId>org.sonatype.central</groupId><artifactId>central-publishing-maven-plugin</artifactId><version>0.11.0</version><extensions>true</extensions>
+          <configuration>
+            <publishingServerId>central</publishingServerId>
+            <skipPublishing>${central.skipPublishing}</skipPublishing>
+            <autoPublish>false</autoPublish><waitUntil>validated</waitUntil>
+            <failOnBuildFailure>true</failOnBuildFailure>
+            <excludeArtifacts><excludeArtifact>pipelogiq-sdk-examples</excludeArtifact><excludeArtifact>pipelogiq-sdk-integration-tests</excludeArtifact></excludeArtifacts>
+          </configuration>
+        </plugin>
+      </plugins></build>
+    </profile>
+  </profiles>
+</project>

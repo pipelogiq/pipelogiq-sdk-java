@@ -1,0 +1,92 @@
+name: Stage Java SDK in Maven Central
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing annotated release tag, matching the POM version
+        required: true
+        default: v0.5.0
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: java-central-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'pipelogiq/pipelogiq-sdk-java' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.release.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tag, main ancestry, clean tree and environment protection
+        id: release
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/check_publication.py "$RELEASE_TAG" --github-environment
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: preflight
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.preflight.outputs.commit }}
+
+  stage:
+    needs: [preflight, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: maven-central
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recheck release state before accessing signing credentials
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_publication.py "$RELEASE_TAG" --github-environment
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          server-id: central
+          server-username: MAVEN_CENTRAL_USERNAME
+          server-password: MAVEN_CENTRAL_PASSWORD
+      - name: Sign and stage for Central validation, with public release disabled
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+          MAVEN_GPG_KEY_FINGERPRINT: ${{ secrets.MAVEN_GPG_KEY_FINGERPRINT }}
+        run: |
+          : "${MAVEN_CENTRAL_USERNAME:?Missing Central token username}"
+          : "${MAVEN_CENTRAL_PASSWORD:?Missing Central token password}"
+          : "${MAVEN_GPG_KEY:?Missing signing key}"
+          : "${MAVEN_GPG_PASSPHRASE:?Missing signing passphrase}"
+          : "${MAVEN_GPG_KEY_FINGERPRINT:?Missing signing fingerprint}"
+          ./mvnw -B -Prelease -Dcentral.skipPublishing=false -DskipTests \
+            -pl sdk-http,sdk-amqp,sdk-redis,sdk-postgres,sdk-testing -am clean deploy
+          python3 scripts/verify_release_bundle.py target/central-publishing/central-bundle.zip
+      - name: Preserve the signed bundle
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: central-${{ inputs.tag }}-signed-bundle
+          path: target/central-publishing/central-bundle.zip
+          if-no-files-found: error

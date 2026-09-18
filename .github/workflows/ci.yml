@@ -1,0 +1,83 @@
+name: Java SDK CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: Exact source ref to validate for a manual release
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Repository hygiene
+        run: python3 scripts/check-repository.py
+      - name: Repository guard regressions
+        run: python3 -m unittest discover -s scripts -p 'test_repository_guards.py' -v
+      - name: Scan source and Git history with checksum-pinned Gitleaks
+        run: |
+          python3 scripts/check-secrets.py
+          python3 scripts/check-secrets.py --history
+
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['17', '21']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+      - name: Release versions and script regressions
+        run: |
+          python3 scripts/release_versions.py
+          python3 -m unittest discover -s scripts -p 'test_*.py' -v
+      - name: Clean reactor tests and examples
+        run: ./mvnw -B clean verify
+      - name: Preserve reactor test results before package builds clean them
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: java-${{ matrix.java }}-test-results
+          path: '**/target/surefire-reports/TEST-*.xml'
+          if-no-files-found: error
+      - name: Verify isolated package consumer
+        run: python3 scripts/verify-packages.py
+      - name: Build an unsigned local Central bundle without uploading
+        run: python3 scripts/prepare_release.py --unsigned
+      - name: Preserve package and bundle evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: java-${{ matrix.java }}-unsigned-package-preview
+          path: |
+            artifacts/release-preview/
+            artifacts/package-verification.json
+            artifacts/package-verification.log
+          if-no-files-found: error
