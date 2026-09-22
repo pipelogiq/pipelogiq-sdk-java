@@ -16,7 +16,7 @@ Both SDKs use the same server API, execution protocol and session/memory formats
 | Hosted agent registration | `AgentRuntime.builder()` plus worker registration; in-memory sessions/memory by default |
 | Legacy keyword aliases | Labels for classification, context for execution data; compatible legacy wire field names |
 
-No .NET runtime or Spring framework is required for a plain Java worker. The Spring Boot 3 starter is optional. It creates a worker when stage beans exist and only a typed client in producer-only applications. A standalone non-web Spring worker needs `spring.main.keep-alive: true` or another process lifetime owner. Standalone `run()` owns the shutdown hook; embedded `start()` returns an owned handle after readiness. A closed handle is terminal.
+No .NET runtime or Spring framework is required for a plain Java worker. Run the worker as a dedicated service with `run()`. The Spring Boot 3 starter is optional and owns lifecycle in a dedicated Spring worker service. A standalone non-web Spring worker needs `spring.main.keep-alive: true`. Producer applications use a typed client without creating a worker.
 
 Annotation-based producer and worker registration use the same metadata resolver, including inherited `StageHandler<List<Order>>` inputs. An annotation is optional, but relying on the simple class name makes renaming a wire-contract change. Raw/unresolved generic types fail before connection. Producers that do not reference worker classes can share `StageRef<T>` DTO contracts.
 

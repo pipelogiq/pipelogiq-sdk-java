@@ -1,6 +1,6 @@
 # Workers and dependency injection
 
-A worker executes stage handlers registered for one Pipelogiq application. It does not create pipelines by starting, and it does not create schedules implicitly. A producer and worker may share a process, but they have different responsibilities.
+A worker executes stage handlers registered for one Pipelogiq application. Run it as a separate, continuously available service. Starting a worker does not create pipelines or schedules. Producer processes submit and manage work without registering handlers.
 
 ## The ordinary standalone worker
 
@@ -70,24 +70,13 @@ worker.registerScoped(PersistOrder.class, () -> {
 
 This is a container adaptation sketch: `openScope/resolve` belong to your container, not Pipelogiq. `StageScope.scoped` closes only the supplied scope, which must own the handler and its dependencies. It does not dispose the handler a second time. `StageScope.owned(handler)` owns the handler itself; `StageScope.borrowed(handler)` leaves cleanup to the caller. [Spring Boot](spring-boot.md) supplies a ready-made invocation scope.
 
-## Embed a worker
+## Keep the worker separate and online
 
-`.run()` is the blocking standalone entry point and installs a JVM shutdown hook. Existing application containers should use `.start()` and own the returned handle:
+`.run()` is the worker-service entry point. It validates configuration and registrations, connects, waits for readiness, installs a JVM shutdown hook and blocks until shutdown. Deploy that process independently from the API, job or CLI that creates pipelines.
 
-```java
-import io.pipelogiq.sdk.Pipelogiq;
+Keep at least one compatible worker online whenever work may be dispatched. Run multiple replicas for capacity or availability; execution leases coordinate them. A producer needs only `Pipelogiq.connect(...)` and never starts a worker.
 
-// Start during application initialization and retain the handle as an application field.
-var worker = Pipelogiq.worker().config("pipelogiq.yml")
-    .stages(ValidateOrder.class, RecordOrder.class).start();
-// .start() returns only after readiness. worker.client() is the shared typed client.
-// Later, in the application's stop/dispose callback:
-worker.close();
-```
-
-Do not close the handle immediately after startup in a service that must continue accepting work. `.build()` creates a handle without connecting; call its `start()` when ready. `awaitTermination()` blocks until its lifetime ends; `completion()` exposes that lifetime asynchronously. A closed worker is terminal and cannot be restarted: build a new handle.
-
-The SDK owns clients it creates. `.apiClient(existingApi)` borrows a caller-owned `PipelogiqApiClient`; close the worker before closing that client. `worker.client()` must not outlive the worker. Handle shutdown is idempotent. In Spring, let the starter manage lifecycle instead of combining it with standalone `.run()`.
+`WorkerHandle`, `.start()`, `.build()` and low-level runners support framework adapters such as the Spring starter and SDK integration tests. They are not the application architecture. Spring worker services should let the starter own the same dedicated worker-process lifecycle.
 
 ## Transport and readiness
 
@@ -99,11 +88,11 @@ Choose `transport: http` or `amqp` in the same [configuration](configuration.md)
 | Readiness includes an accepted heartbeat and connected worker session | Readiness includes broker/control-plane connectivity; missing server-owned handler queues can remain degraded until the server creates them |
 | Result accepted before job acknowledgement; lease renewed during work/reporting | Persistent mandatory publication with publisher confirmation before source acknowledgement |
 
-Both use execution leases/fencing, heartbeats, reconnect handling, bounded concurrency and the same registry/context/result contract. Register the producer's exact wire names. AMQP queue creation is server-owned by default; do not turn on topology provisioning merely to hide a name mismatch. Transport details: [HTTP module](../sdk-http/README.md), [AMQP module](../sdk-amqp/README.md).
+Both use execution leases/fencing, heartbeats, reconnect handling, bounded concurrency and the same registry/context/result contract. Register the producer's exact wire names. AMQP queue creation is server-owned by default; do not turn on topology provisioning merely to hide a name mismatch. A missing subscription is reported as degraded and is repaired automatically when the server-owned queue appears. Application code does not manage subscription readiness. Transport details: [HTTP module](../sdk-http/README.md), [AMQP module](../sdk-amqp/README.md).
 
 ## Shutdown and cancellation
 
-Stopping first ends intake, then drains active work for `drain-grace-period`, then requests cancellation. The worker renews leases while execution/reporting is valid. A lost/rejected lease prevents a late result from being published as current work.
+Stopping the dedicated worker process first ends intake, then drains active work for `drain-grace-period`, then requests cancellation. The worker renews leases while execution/reporting is valid. A lost/rejected lease prevents a late result from being published as current work.
 
 Check `context.throwIfCancelled()` in loops and between operations, propagate interruption and use timeouts on your own I/O. Java cannot safely kill arbitrary user code. A handler that ignores cancellation may continue until it returns; its owned invocation resources remain alive until actual execution ends, and a late result is discarded. This is why [business idempotency](workflows.md#idempotency-and-side-effects) remains necessary even with leases.
 

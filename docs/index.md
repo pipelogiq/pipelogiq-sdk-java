@@ -7,7 +7,7 @@ This guide describes the `0.5.0` source API, Java 17+ and Maven group `com.pipel
 1. [Getting started](getting-started.md): create a complete order worker and submit its first pipeline.
 2. [Configuration](configuration.md): connect to your application and choose a transport.
 3. [Pipelines](workflows.md): pass typed data, classify failures, configure retries and manage execution.
-4. [Workers](workers.md): dependency injection, embedding, lifecycle and cancellation.
+4. [Workers](workers.md): dependency injection, dedicated service lifecycle and cancellation.
 5. [Schedules](schedules.md): cron, interval and one-shot execution managed by the server.
 6. [Testing](testing.md): test business logic, agents, transports and deployed services at the right layer.
 
@@ -16,7 +16,6 @@ This guide describes the `0.5.0` source API, Java 17+ and Maven group `com.pipel
 | Application | Start with | Who owns execution? |
 | --- | --- | --- |
 | Standalone plain Java worker | `pipelogiq-sdk`, [getting started](getting-started.md) | `Pipelogiq.worker().config(...).stages(...).run()` owns process lifecycle |
-| Embedded worker in an existing application | `pipelogiq-sdk`, [worker handles](workers.md#embed-a-worker) | Application owns and closes the handle |
 | Spring Boot 3 service | `pipelogiq-sdk-spring-boot-starter`, [Spring guide](spring-boot.md) | Spring starts/stops the worker and owns beans |
 | Producer that only submits/manages work | `Pipelogiq.connect(...)`, [typed operations](workflows.md) | Application owns a reusable client; no worker is required in that process |
 | Agent worker | Add `pipelogiq-sdk-agent`, [agent guide](advanced-runtime.md) | Same worker lifecycle; the agent adds its six handlers |

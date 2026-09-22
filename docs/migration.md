@@ -9,7 +9,7 @@ Existing `PipelogiqOptions`, `PipelogiqApiClient`, `PipelineBuilder`, `ScheduleB
 | Existing integration | Recommended 0.5.0 entry |
 | --- | --- |
 | Construct transport, start, await readiness, install shutdown hook | `Pipelogiq.worker().config(...).stages(...).run()` for a standalone process |
-| Application-managed runner lifetime | `.start()` and close the returned `WorkerHandle` during application shutdown |
+| Application-managed runner lifetime | Move handlers into a dedicated worker process and use `.run()`; use the Spring starter for a dedicated Spring worker service |
 | Manual JSON producer response handling | Reusable `PipelogiqClient`, typed drafts and response models |
 | String handler names in producer code | Annotated handler class or shared `StageRef<T>` |
 | Manual Spring lifecycle | Optional Spring Boot starter with registered stage beans |

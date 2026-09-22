@@ -21,9 +21,7 @@ The complete copyable application is in [getting started](../docs/getting-starte
 | `Pipelogiq.worker().config(...)` | Select connection and transport settings |
 | `.stages(...)` | Register classes with inferred inputs and stable annotation names |
 | `.configure(worker -> ...)` | Add factories, explicit scopes or agent handlers |
-| `.build()` | Construct an owned handle without connecting |
-| `.start()` | Start and await readiness, returning an application-owned handle |
 | `.run()` | Block until shutdown, with the standalone shutdown hook |
 | `Pipelogiq.connect(configOrPath)` | Construct an owned typed producer client |
 
-A closed worker cannot be restarted. Supplied low-level API clients are borrowed. See [configuration](../docs/configuration.md), [worker lifecycle/DI](../docs/workers.md), [typed pipelines](../docs/workflows.md), and [runnable examples](../examples/README.md).
+Run workers as separate, continuously available services. Producers use `Pipelogiq.connect(...)` in their own process. `WorkerHandle`, `.build()` and `.start()` remain framework-integration APIs used by adapters such as the Spring starter and by SDK tests; ordinary worker applications use `.run()`. Supplied low-level API clients are borrowed. See [configuration](../docs/configuration.md), [worker lifecycle/DI](../docs/workers.md), [typed pipelines](../docs/workflows.md), and [runnable examples](../examples/README.md).

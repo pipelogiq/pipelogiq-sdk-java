@@ -73,26 +73,23 @@ For a standalone non-web Spring worker, also set `spring.main.keep-alive: true`;
 
 `auto-startup` defaults to `true` and is **Spring-only**. Setting it to `false` leaves startup under application control; it does not disable creation of the client or lifecycle bean. The standalone loader rejects this property. See [Spring Boot](spring-boot.md) for bean discovery and scopes.
 
-## Programmatic configuration and ownership
+## Programmatic configuration
 
-Reuse a loaded configuration when creating more than one component:
+Load and validate the worker configuration explicitly when code needs to inspect or supply it before startup:
 
 ```java
 import io.pipelogiq.sdk.Pipelogiq;
 import io.pipelogiq.sdk.PipelogiqConfig;
 
-// At application startup; stage classes come from the getting-started example.
+// Dedicated worker-process startup; stage classes come from getting started.
 var config = PipelogiqConfig.load("pipelogiq.yml");
-try (var worker = Pipelogiq.worker().config(config)
-    .stages(ValidateOrder.class, RecordOrder.class).start()) {
-  var created = worker.client().pipeline("Order")
-      .stage(ValidateOrder.class, order).stage(RecordOrder.class).send();
-  // Keep the application alive while work is needed. Do not close immediately in a real service.
-}
+Pipelogiq.worker().config(config)
+    .stages(ValidateOrder.class, RecordOrder.class)
+    .run();
 ```
 
-Here `order` is an `Order` value supplied by the calling method. The handle owns its internally created client. Its client must not outlive the handle.
+The producer is a different process and loads its own configuration through `Pipelogiq.connect("pipelogiq.yml")`. Sharing a Java object is neither required nor possible across those process boundaries; both configurations identify the same Pipelogiq application.
 
 Advanced integrations can construct `PipelogiqOptions` and `PipelogiqConfig` directly. Options such as worker instance/version metadata, capabilities, client-owned AMQP topology and a custom HTTP client are programmatic integrations, not extra YAML keys. Unknown YAML keys do not become arbitrary option overrides.
 
-Keep one configuration/client per application identity. There is no process-global API-key fallback. A provided `PipelogiqApiClient` remains caller-owned; the worker closes only clients it creates. Configure private TLS trust and proxies on a Java `HttpClient` and inject it through the low-level client. There is no SDK trust-all certificate switch.
+Keep one configuration/client per application identity in each process. There is no process-global API-key fallback. A provided `PipelogiqApiClient` remains caller-owned; the worker closes only clients it creates. Configure private TLS trust and proxies on a Java `HttpClient` and inject it through the low-level client. There is no SDK trust-all certificate switch.
