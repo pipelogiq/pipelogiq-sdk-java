@@ -21,6 +21,11 @@ public final class StageResult {
             .put("runNextIfCurrentFailed", false);
   }
 
+  /** Successful execution without a result message. Context updates are still preserved. */
+  public static StageResult success() {
+    return success("");
+  }
+
   public static StageResult success(String message) {
     return new StageResult(true, message);
   }

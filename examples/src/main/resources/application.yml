@@ -1,0 +1,11 @@
+spring:
+  main:
+    keep-alive: true
+
+pipelogiq:
+  api-url: ${PIPELOGIQ_API_URL:http://localhost:8081}
+  api-key: ${PIPELOGIQ_API_KEY}
+  worker-name: ${PIPELOGIQ_WORKER_NAME:orders-java-spring}
+  environment: development
+  transport: ${PIPELOGIQ_TRANSPORT:http}
+  max-concurrency: 4

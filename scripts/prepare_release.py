@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import zipfile
 
-from release_versions import ROOT, SDK_MODULES, verify_release_versions
+from release_versions import artifact_id, ROOT, SDK_MODULES, SDK_GROUP_PATH, verify_release_versions
 from verify_release_bundle import verify_bundle
 
 
@@ -21,21 +21,21 @@ def prepare(root=ROOT, *, unsigned=False):
         completed = subprocess.run([
             str(root / "mvnw"), "-B", "-Prelease", "-Dcentral.skipPublishing=true",
             "-Dgpg.skip=" + str(unsigned).lower(), "-DskipTests",
-            "-pl", "sdk-http,sdk-amqp,sdk-redis,sdk-postgres,sdk-testing", "-am", "clean", "verify",
+            "-pl", ",".join("sdk-" + module for module in SDK_MODULES), "-am", "clean", "verify",
         ], cwd=root, stdout=output, stderr=subprocess.STDOUT)
     if completed.returncode:
         raise SystemExit("Local release build failed; see " + str(log))
     try:
         with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for module in (*SDK_MODULES, "parent"):
-                artifact = "pipelogiq-sdk-" + module
+                artifact = artifact_id(module)
                 stem = artifact + "-" + version
                 directory = root if module == "parent" else root / ("sdk-" + module)
                 entries = {stem + ".pom": directory / "pom.xml"}
                 if module != "parent":
                     entries.update({stem + suffix: directory / "target" / (stem + suffix) for suffix in (".jar", "-sources.jar", "-javadoc.jar")})
                 for name, source in entries.items():
-                    path = "io/pipelogiq/" + artifact + "/" + version + "/" + name
+                    path = SDK_GROUP_PATH + "/" + artifact + "/" + version + "/" + name
                     data = source.read_bytes()
                     archive.writestr(path, data)
                     for algorithm in ("md5", "sha1", "sha256", "sha512"):

@@ -5,14 +5,14 @@ import pathlib
 import zipfile
 import xml.etree.ElementTree as ET
 
-from release_versions import ROOT, SDK_MODULES, NS, verify_release_versions
+from release_versions import artifact_id, ROOT, SDK_MODULES, SDK_GROUP, SDK_GROUP_PATH, NS, verify_release_versions, verify_sdk_dependencies
 
 
 def verify_bundle(bundle, version, *, unsigned=False):
     expected = {}
     for module in (*SDK_MODULES, "parent"):
-        artifact = "pipelogiq-sdk-" + module
-        stem = "io/pipelogiq/" + artifact + "/" + version + "/" + artifact + "-" + version
+        artifact = artifact_id(module)
+        stem = SDK_GROUP_PATH + "/" + artifact + "/" + version + "/" + artifact + "-" + version
         expected[stem + ".pom"] = artifact
         if module != "parent":
             expected.update({stem + suffix: artifact for suffix in (".jar", "-sources.jar", "-javadoc.jar")})
@@ -37,12 +37,13 @@ def verify_bundle(bundle, version, *, unsigned=False):
                 pom = ET.fromstring(data)
                 actual_version = pom.findtext("pom:version", None, NS) or pom.findtext("pom:parent/pom:version", "", NS)
                 actual_group = pom.findtext("pom:groupId", None, NS) or pom.findtext("pom:parent/pom:groupId", "", NS)
-                if actual_group != "io.pipelogiq" or pom.findtext("pom:artifactId", "", NS) != artifact or actual_version != version:
+                if actual_group != SDK_GROUP or pom.findtext("pom:artifactId", "", NS) != artifact or actual_version != version:
                     raise SystemExit("Release bundle POM coordinates do not match the release")
                 if artifact != "pipelogiq-sdk-parent" and pom.find("pom:parent", NS) is not None:
                     parent = tuple(pom.findtext("pom:parent/pom:" + field, "", NS) for field in ("groupId", "artifactId", "version"))
-                    if parent != ("io.pipelogiq", "pipelogiq-sdk-parent", version):
+                    if parent != (SDK_GROUP, "pipelogiq-sdk-parent", version):
                         raise SystemExit("Release bundle POM parent coordinates do not match the release")
+                verify_sdk_dependencies(pom, version, "release bundle " + artifact)
                 # Maven inherits these parent fields in each library's effective POM.
                 if artifact == "pipelogiq-sdk-parent":
                     for path in ("url", "name", "description", "licenses/license/name", "developers/developer/name", "scm/url", "scm/connection", "scm/developerConnection", "scm/tag"):

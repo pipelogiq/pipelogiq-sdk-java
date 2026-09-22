@@ -1,28 +1,33 @@
 # Java and .NET
 
-The server and persisted workflow concepts are shared. Language-specific APIs use Java ownership and concurrency conventions.
+See the [documentation index](index.md) for task-oriented usage and [migration guide](migration.md) for adapting an existing integration.
+
+Both SDKs use the same server API, execution protocol and session/memory formats. Java keeps its own concurrency and resource-ownership conventions.
 
 | .NET | Java |
 | --- | --- |
-| `Task<T>` / cancellation tokens | `CompletableFuture<T>` for client submission; cooperative `StageContext` cancellation and interruptible worker threads |
-| `IStageHandler<T>` | `StageHandler<T>` with an explicit input `Class<T>` at registration |
-| Generic handler-name inference | Explicit wire handler name, or `Class.getSimpleName()` builder overload |
-| Microsoft DI scope per execution | Factory per execution; constructor injection; `AutoCloseable` lifecycle |
-| `IHostedService` | `WorkerRunner.start/awaitReady/stop/close`; host/framework controls lifetime |
-| `Activity` / `ActivitySource` | W3C `TraceContext` scopes; propagation through pipeline context and worker child spans |
-| `Newtonsoft.Json` / `System.Text.Json` | Jackson with Java time support and case-insensitive .NET DTO reads |
-| Typed response DTOs | `JsonNode` API responses retain all additive server fields; agent payloads use records |
-| NuGet projects | Seven independently consumable Maven artifacts |
-| Legacy global options / `AddKeyword` | Explicit application options or client; `addLabel` only |
+| Configuration binding and hosted worker | `Pipelogiq.worker().config(...).stages(...).run()`; optional Spring Boot starter |
+| Typed stage and generic registration | `StageHandler<T>`, `NoInputStageHandler`, inferred concrete generic inputs, `@Stage` stable names |
+| DI scope per execution | Explicit `StageScope` or Spring `pipelogiq-stage` scope for the entire dependency graph |
+| `Task<T>` and cancellation tokens | Typed `CompletableFuture<T>`, cooperative context cancellation and thread interruption |
+| Typed producer responses | `PipelogiqClient` with IDs, status enums, stage/schedule models and defensive `raw()` access |
+| `ActivitySource` and metrics | W3C `TraceContext`; optional OpenTelemetry bridge and metric observer |
+| NuGet packages | Ten Maven libraries; the default `pipelogiq-sdk` dependency includes both transports |
+| Hosted agent registration | `AgentRuntime.builder()` plus worker registration; in-memory sessions/memory by default |
+| Legacy keyword aliases | Labels for classification, context for execution data; compatible legacy wire field names |
 
-No .NET binary or runtime is required by the Java SDK. The .NET fixture used for compatibility testing is development tooling only. No Spring dependency is required; a Spring application can provide handler factories and manage the worker as a bean.
+No .NET runtime or Spring framework is required for a plain Java worker. The Spring Boot 3 starter is optional. It creates a worker when stage beans exist and only a typed client in producer-only applications. A standalone non-web Spring worker needs `spring.main.keep-alive: true` or another process lifetime owner. Standalone `run()` owns the shutdown hook; embedded `start()` returns an owned handle after readiness. A closed handle is terminal.
 
-Registration instances are caller-owned. Factory-created handlers are invocation-owned and disposed after actual execution returns, including failures. Thread interruption does not guarantee user code has stopped; timed-out results are fenced and must not be used to assume external side effects were undone.
+Annotation-based producer and worker registration use the same metadata resolver, including inherited `StageHandler<List<Order>>` inputs. An annotation is optional, but relying on the simple class name makes renaming a wire-contract change. Raw/unresolved generic types fail before connection. Producers that do not reference worker classes can share `StageRef<T>` DTO contracts.
 
-The API has no global credential override. Create separate options/client instances for separate applications. Builders made with options own their API client; builders given a client do not close it. A caller-supplied Java `HttpClient` remains caller-owned. Use a configured TLS trust store or injected client for development certificates; Java exposes no global trust-all switch.
+Factory handlers are invocation-owned and close after actual execution returns. `StageScope.scoped` closes the explicit invocation scope; it does not separately close the handler a second time. Borrowed singletons and external clients remain caller-owned. Spring singletons may execute concurrently; scoped/prototype stages are created per invocation and cleaned up by Spring. Thread interruption cannot guarantee arbitrary user code has stopped. Delivery is at least once, so external side effects require business idempotency.
 
-Context is JSON in the same `value/valueType/isSensitive/isDeleted` wire envelope. Primitive CLR type hints remain compatible; arbitrary CLR types do not become Java classes. Request a Java class with `context.get(key, MyRecord.class)` to deserialize structurally. Jackson accepts PascalCase .NET properties. Redis/PostgreSQL stores preserve the .NET storage representation and namespace rules, including Unicode namespaces.
+There is no global credential override. Use a separate configuration/client per application. Typed drafts reuse that client; they do not allocate a connection per pipeline. A client created with options owns its low-level client, while a supplied low-level client remains borrowed. Cancelling an async request or bounded polling wait does not undo a request already accepted by the server and does not cancel a durable pipeline.
 
-`TraceContext` propagates W3C IDs and restores nested scopes. This is not an OpenTelemetry exporter; connect an application observability bridge if you require exported spans/metrics. Worker counters and server events are available through the runtime and server. Explicit propagation is needed when application code moves work onto its own executor.
+Context uses the same JSON `value/valueType/isSensitive/isDeleted` envelope as .NET. Request `context.require(key, MyRecord.class)` for required data or `get` for optional data. Missing/null required values are classified separately from incompatible present values. CLR type names do not reconstruct Java objects; structural DTO conversion is used. Jackson accepts PascalCase .NET properties. Redis/PostgreSQL namespaces and persisted values remain interoperable.
 
-Legacy properties deprecated in .NET are not recreated in the Java public API. Server-owned AppId is obtained from bootstrap. The Java SDK intentionally does not introduce a `keyword` alias, application-log context, or static ambient API key.
+Tracing is optional. The OpenTelemetry adapter reads the application's current span and exports real worker spans, with failures isolated from business execution. Bridge installation is explicitly process-wide and reversible; exporter configuration/lifetime is application-owned. Application-created executor work still needs explicit context propagation.
+
+Prior in-memory conversation history is limited to 24 turns by default, matching the .NET default. Stores remain replaceable, and stateless behavior is explicit through `withoutSessionHistory()`. These defaults are process-local; persistence requires Redis or PostgreSQL. Runtime protocol and behavior tests do not establish live model quality, provider billing or real Telegram delivery.
+
+See the [parity matrix](parity.md), [advanced integrations](advanced-runtime.md) and [current validation](ergonomics-verification.md).

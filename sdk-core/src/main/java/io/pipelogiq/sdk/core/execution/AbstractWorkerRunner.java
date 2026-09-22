@@ -3,6 +3,7 @@ package io.pipelogiq.sdk.core.execution;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.pipelogiq.sdk.core.Json;
+import io.pipelogiq.sdk.core.PipelogiqClient;
 import io.pipelogiq.sdk.core.PipelogiqOptions;
 import io.pipelogiq.sdk.core.api.ApiException;
 import io.pipelogiq.sdk.core.api.PipelogiqApiClient;
@@ -17,7 +18,8 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
   protected final PipelogiqOptions options;
   protected final PipelogiqApiClient api;
   private final boolean ownsApi;
-  private final HandlerRegistry registry = new HandlerRegistry();
+  private final PipelogiqClient handlerClient;
+  private final HandlerRegistry registry;
   protected volatile boolean stopping;
   protected volatile Session currentSession;
   private final AtomicBoolean running = new AtomicBoolean();
@@ -49,6 +51,8 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
     this.options = Objects.requireNonNull(options);
     this.api = Objects.requireNonNull(api);
     this.ownsApi = ownsApi;
+    this.handlerClient = new PipelogiqClient(api);
+    this.registry = new HandlerRegistry(handlerClient);
   }
 
   public final HandlerRegistry registry() {
@@ -643,7 +647,11 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
       try {
         stop(options.drainGracePeriod());
       } finally {
-        if (ownsApi) api.close();
+        try {
+          handlerClient.close();
+        } finally {
+          if (ownsApi) api.close();
+        }
       }
     }
   }

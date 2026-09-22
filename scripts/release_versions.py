@@ -5,7 +5,25 @@ import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NS = {"pom": "http://maven.apache.org/POM/4.0.0"}
-SDK_MODULES = ("core", "http", "amqp", "agent", "redis", "postgres", "testing")
+SDK_MODULES = ("core", "http", "amqp", "agent", "redis", "postgres", "testing", "runtime", "spring-boot-starter", "observability")
+SDK_GROUP = "com.pipelogiq"
+SDK_GROUP_PATH = SDK_GROUP.replace(".", "/")
+
+
+def artifact_id(module):
+    return "pipelogiq-sdk" if module == "runtime" else "pipelogiq-sdk-" + module
+
+
+def verify_sdk_dependencies(pom, version, location):
+    """Catch legacy/mixed SDK coordinates even when the group itself was changed."""
+    for dependency in pom.findall(".//pom:dependency", NS):
+        group = dependency.findtext("pom:groupId", "", NS)
+        artifact = dependency.findtext("pom:artifactId", "", NS)
+        if group in (SDK_GROUP, "io.pipelogiq") or artifact == "pipelogiq-sdk" or artifact.startswith("pipelogiq-sdk-"):
+            if group != SDK_GROUP:
+                raise SystemExit("Internal SDK dependency coordinates drift in " + location)
+            if dependency.findtext("pom:version", "", NS) not in (version, "${project.version}"):
+                raise SystemExit("Internal SDK dependency version drift in " + location)
 
 
 def read_pom(path):
@@ -31,23 +49,21 @@ def verify_release_versions(root=ROOT):
     modules = [module.text for module in parent.findall("pom:modules/pom:module", NS)]
     expected_modules = {"sdk-" + module for module in SDK_MODULES} | {"examples", "integration-tests"}
     if set(modules) != expected_modules or len(modules) != len(expected_modules):
-        raise SystemExit("The release reactor must contain seven SDK libraries, examples and integration-tests")
-    if (parent.findtext("pom:groupId", "", NS), parent.findtext("pom:artifactId", "", NS)) != ("io.pipelogiq", "pipelogiq-sdk-parent"):
+        raise SystemExit("The release reactor must contain the declared SDK libraries, examples and integration-tests")
+    if (parent.findtext("pom:groupId", "", NS), parent.findtext("pom:artifactId", "", NS)) != (SDK_GROUP, "pipelogiq-sdk-parent"):
         raise SystemExit("Unexpected SDK parent coordinates")
+    verify_sdk_dependencies(parent, version, "parent")
     for module in modules:
         pom = read_pom(root / module / "pom.xml")
         inherited = tuple(pom.findtext("pom:parent/pom:" + key, "", NS) for key in ("groupId", "artifactId", "version"))
-        if inherited != ("io.pipelogiq", "pipelogiq-sdk-parent", version):
+        if inherited != (SDK_GROUP, "pipelogiq-sdk-parent", version):
             raise SystemExit("SDK parent version/coordinates drift in " + module)
-        expected_artifact = "pipelogiq-" + module if module.startswith("sdk-") else "pipelogiq-sdk-" + module
+        expected_artifact = artifact_id(module.removeprefix("sdk-"))
         if pom.findtext("pom:artifactId", "", NS) != expected_artifact:
             raise SystemExit("Unexpected SDK artifact in " + module)
-        if pom.findtext("pom:version", version, NS) != version or pom.findtext("pom:groupId", "io.pipelogiq", NS) != "io.pipelogiq":
+        if pom.findtext("pom:version", version, NS) != version or pom.findtext("pom:groupId", SDK_GROUP, NS) != SDK_GROUP:
             raise SystemExit("SDK module version/coordinates drift in " + module)
-        for dependency in pom.findall(".//pom:dependency", NS):
-            if dependency.findtext("pom:groupId", "", NS) == "io.pipelogiq":
-                if dependency.findtext("pom:version", "", NS) not in (version, "${project.version}"):
-                    raise SystemExit("Internal SDK dependency version drift in " + module)
+        verify_sdk_dependencies(pom, version, module)
     runtime_versions = (
         ("sdk-core/src/main/java/io/pipelogiq/sdk/core/PipelogiqOptions.java", r'workerVersion\s*=\s*"([^"\n]+)"'),
         ("sdk-core/src/main/java/io/pipelogiq/sdk/core/execution/AbstractWorkerRunner.java", r'\.put\("sdkVersion",\s*"([^"\n]+)"\)'),
@@ -63,4 +79,4 @@ def verify_release_versions(root=ROOT):
 
 
 if __name__ == "__main__":
-    print("Verified stable SDK " + verify_release_versions() + ": parent, 9 modules, internal dependencies and worker diagnostics.")
+    print("Verified stable SDK " + verify_release_versions() + ": parent, " + str(len(SDK_MODULES) + 2) + " modules, internal dependencies and worker diagnostics.")

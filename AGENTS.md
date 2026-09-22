@@ -1,6 +1,6 @@
 # Java SDK repository guidance
 
-This repository contains the Java 17+ Pipelogiq SDK. The parent Maven reactor contains seven public libraries (`sdk-core`, `sdk-http`, `sdk-amqp`, `sdk-agent`, `sdk-redis`, `sdk-postgres`, `sdk-testing`) and two internal modules (`examples`, `integration-tests`). Keep wire contracts and storage formats interoperable with the .NET SDK.
+This repository contains the Java 17+ Pipelogiq SDK. The parent Maven reactor contains ten public libraries (`sdk-core`, `sdk-http`, `sdk-amqp`, `sdk-agent`, `sdk-redis`, `sdk-postgres`, `sdk-testing`, `sdk-runtime`, `sdk-spring-boot-starter`, `sdk-observability`) and two internal modules (`examples`, `integration-tests`). Keep wire contracts and storage formats interoperable with the .NET SDK.
 
 ## Build and verification
 

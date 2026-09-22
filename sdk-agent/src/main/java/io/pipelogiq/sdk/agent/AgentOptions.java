@@ -14,6 +14,10 @@ public final class AgentOptions {
       progressEnabled = true,
       showStepNumber = true,
       showToolName = true;
+
+  /** Previous conversation turns loaded for a new run; excludes the new user message. */
+  public int maxSessionHistoryTurns = 24;
+
   public int maxThinkSteps = 20,
       maxConsecutiveToolFailures = 3,
       maxCriticRejections = 2,
@@ -68,6 +72,7 @@ public final class AgentOptions {
 
   public AgentOptions validate() {
     if (maxThinkSteps < 1
+        || maxSessionHistoryTurns < 1
         || maxConsecutiveToolFailures < 1
         || maxCriticRejections < 0
         || maxOutputTokens < 1) throw new IllegalArgumentException("Invalid agent limit");

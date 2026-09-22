@@ -135,7 +135,7 @@ class HandlerRegistryTest {
     registry.execute(dispatch(null));
     assertEquals(2, created.get());
     assertEquals(2, closed.get());
-    registry.registerInstance("work", Void.class, new Handler());
+    registry = new HandlerRegistry().registerInstance("work", Void.class, new Handler());
     registry.execute(dispatch(null));
     assertEquals(3, created.get());
     assertEquals(2, closed.get());
@@ -158,7 +158,7 @@ class HandlerRegistryTest {
     assertTrue(result.path("retryable").asBoolean());
     assertFalse(result.toString().contains("secret"));
     assertTrue(result.path("contextItems").isEmpty());
-    registry.register(
+    registry = new HandlerRegistry().register(
         "work",
         Void.class,
         () ->

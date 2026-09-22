@@ -113,18 +113,18 @@ class RunnerIntegrationTests(unittest.TestCase):
         (self.root / "pom.xml").write_text(f'''<project xmlns="http://maven.apache.org/POM/4.0.0">
           <modelVersion>4.0.0</modelVersion>
           <parent><groupId>fixture</groupId><artifactId>parent</artifactId><version>1.2.3</version></parent>
-          <groupId>io.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>{version}</version>
+          <groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>{version}</version>
           <modules>{reactor}</modules>
           <dependencies><dependency><groupId>fixture</groupId><artifactId>dependency</artifactId><version>4.5.6</version></dependency></dependencies>
         </project>''')
         for module in modules:
             directory = self.root / module
             directory.mkdir(exist_ok=True)
-            artifact = "pipelogiq-" + module if module.startswith("sdk-") else "pipelogiq-sdk-" + module
+            artifact = PACKAGES.artifact_id(module.removeprefix("sdk-"))
             (directory / "pom.xml").write_text(f'''<project xmlns="http://maven.apache.org/POM/4.0.0">
-              <parent><groupId>io.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>{version}</version></parent>
+              <parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>{version}</version></parent>
               <artifactId>{artifact}</artifactId>
-              <dependencies><dependency><groupId>io.pipelogiq</groupId><artifactId>pipelogiq-sdk-core</artifactId><version>${{project.version}}</version></dependency></dependencies>
+              <dependencies><dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-core</artifactId><version>${{project.version}}</version></dependency></dependencies>
             </project>''')
         core = self.root / "sdk-core/src/main/java/io/pipelogiq/sdk/core"
         (core / "execution").mkdir(parents=True, exist_ok=True)
@@ -133,8 +133,8 @@ class RunnerIntegrationTests(unittest.TestCase):
 
     def install_fixture_packages(self, version):
         for module in (*PACKAGES.SDK_MODULES, "parent"):
-            artifact = "pipelogiq-sdk-" + module
-            base = self.root / "artifacts/maven-repository/io/pipelogiq" / artifact / version
+            artifact = PACKAGES.artifact_id(module)
+            base = self.root / "artifacts/maven-repository/com/pipelogiq" / artifact / version
             base.mkdir(parents=True, exist_ok=True)
             stem = artifact + "-" + version
             source = self.root / "pom.xml" if module == "parent" else self.root / ("sdk-" + module) / "pom.xml"
@@ -143,11 +143,16 @@ class RunnerIntegrationTests(unittest.TestCase):
             if module == "parent":
                 continue
             with zipfile.ZipFile(base / (stem + ".jar"), "w") as archive:
-                metadata = "META-INF/maven/io.pipelogiq/" + artifact + "/"
+                metadata = "META-INF/maven/com.pipelogiq/" + artifact + "/"
                 archive.writestr(metadata + "pom.xml", pom)
-                archive.writestr(metadata + "pom.properties", f"groupId=io.pipelogiq\nartifactId={artifact}\nversion={version}\n")
+                archive.writestr(metadata + "pom.properties", f"groupId=com.pipelogiq\nartifactId={artifact}\nversion={version}\n")
             with zipfile.ZipFile(base / (stem + "-sources.jar"), "w") as archive:
                 archive.writestr("Fixture.java", "class Fixture {}")
+
+    def write_consumer_report(self, command, statuses=None):
+        consumer = pathlib.Path(command[command.index("-f") + 1]).parent
+        expected = 3 if consumer.name == "package-consumer" else 2
+        return write_report(consumer / "target/surefire-reports", (None,) * expected if statuses is None else statuses)
 
     def test_nonexistent_selected_test_cannot_reuse_unselected_module_reports(self):
         stale = write_report(self.root / "sdk-core/target/surefire-reports")
@@ -208,10 +213,10 @@ class RunnerIntegrationTests(unittest.TestCase):
         self.assertFalse(manifest.exists())
 
     def test_consumer_wrong_count_and_failed_or_skipped_cases_never_publish_pass(self):
-        for statuses in ((None,), (None, "failure"), (None, "error"), (None, "skipped")):
+        for statuses in ((None,), (None, None), (None, None, "failure"), (None, None, "error"), (None, None, "skipped")):
             def report(command, **kwargs):
                 if "test" in command:
-                    write_report(self.root / "artifacts/package-consumer/target/surefire-reports", statuses)
+                    self.write_consumer_report(command, statuses)
                 return subprocess.CompletedProcess(command, 0)
 
             with self.subTest(statuses=statuses), patch.object(PACKAGES.subprocess, "run", side_effect=report), contextlib.redirect_stdout(io.StringIO()):
@@ -226,15 +231,30 @@ class RunnerIntegrationTests(unittest.TestCase):
         def run(command, **kwargs):
             if "test" in command:
                 self.assertIn("clean", command)
-                consumer = ET.parse(self.root / "artifacts/package-consumer/pom.xml").getroot()
+                directory = pathlib.Path(command[command.index("-f") + 1]).parent
+                consumer = ET.parse(directory / "pom.xml").getroot()
                 namespace = {"pom": "http://maven.apache.org/POM/4.0.0"}
-                sdk_versions = [
-                    dependency.findtext("pom:version", namespaces=namespace)
+                sdk_artifacts = [
+                    (dependency.findtext("pom:artifactId", namespaces=namespace), dependency.findtext("pom:version", namespaces=namespace))
                     for dependency in consumer.findall("pom:dependencies/pom:dependency", namespace)
-                    if dependency.findtext("pom:groupId", namespaces=namespace) == "io.pipelogiq"
+                    if dependency.findtext("pom:groupId", namespaces=namespace) == "com.pipelogiq"
                 ]
-                self.assertEqual([version] * 7, sdk_versions)
-                write_report(self.root / "artifacts/package-consumer/target/surefire-reports")
+                expected_artifacts = [PACKAGES.artifact_id(module) for module in PACKAGES.SDK_MODULES] if directory.name == "package-consumer" else ["pipelogiq-sdk"]
+                self.assertEqual([(artifact, version) for artifact in expected_artifacts], sdk_artifacts)
+                self.assertNotIn("io.pipelogiq", (directory / "pom.xml").read_text())
+                if directory.name == "package-consumer":
+                    source = (directory / "src/test/java/PackageConsumerTest.java").read_text()
+                    self.assertIn("import io.pipelogiq.sdk.core.PipelogiqOptions;", source)
+                    self.assertIn("io.pipelogiq.sdk.observability.OpenTelemetryAdapter.class", source)
+                    self.assertIn("io.pipelogiq.sdk.spring.PipelogiqProperties.class", source)
+                else:
+                    source = (directory / "src/test/java/FacadeConsumerTest.java").read_text()
+                    self.assertIn("Pipelogiq.worker().config(config).stages(", source)
+                    self.assertIn("Pipelogiq.connect(config)", source)
+                    self.assertNotIn("PipelogiqApiClient", source)
+                    self.assertNotIn("systemPath", (directory / "pom.xml").read_text())
+                self.assertNotIn("com.pipelogiq.sdk", source)
+                self.write_consumer_report(command)
             else:
                 self.install_fixture_packages(version)
             return subprocess.CompletedProcess(command, 0)
@@ -243,10 +263,33 @@ class RunnerIntegrationTests(unittest.TestCase):
             PACKAGES.main(root=self.root)
         result = json.loads((self.root / "artifacts/package-verification.json").read_text())
         self.assertEqual(version, result["version"])
-        self.assertEqual(2, result["consumerTests"])
-        self.assertEqual(dict(tests=2, failures=0, errors=0, skipped=0), result["consumerResults"])
-        self.assertEqual(1, len(result["consumerReports"]))
-        self.assertEqual(7, len(result["packages"]))
+        self.assertEqual(5, result["consumerTests"])
+        self.assertEqual(dict(tests=5, failures=0, errors=0, skipped=0), result["consumerResults"])
+        self.assertEqual(2, len(result["consumerReports"]))
+        self.assertEqual(len(PACKAGES.SDK_MODULES), len(result["packages"]))
+        self.assertEqual([3, 2], [consumer["results"]["tests"] for consumer in result["consumers"]])
+        self.assertTrue(all(package["jar"].startswith("artifacts/maven-repository/com/pipelogiq/") for package in result["packages"]))
+
+    def test_minimal_consumer_must_execute_fresh_tests_independently(self):
+        directory = self.root / "artifacts/package-facade-consumer/target/surefire-reports"
+        for statuses in (None, (None,), (None, "failure"), (None, "skipped")):
+            stale = write_report(directory)
+
+            def run(command, **kwargs):
+                if "test" not in command:
+                    self.install_fixture_packages("0.5.0")
+                elif "package-facade-consumer" in str(command):
+                    self.assertFalse(stale.exists(), "Minimal consumer must not reuse stale reports")
+                    if statuses is not None:
+                        self.write_consumer_report(command, statuses)
+                else:
+                    self.write_consumer_report(command)
+                return subprocess.CompletedProcess(command, 0)
+
+            with self.subTest(statuses=statuses), patch.object(PACKAGES.subprocess, "run", side_effect=run):
+                with self.assertRaisesRegex(SystemExit, "package-facade-consumer"):
+                    PACKAGES.main(root=self.root)
+                self.assertFalse((self.root / "artifacts/package-verification.json").exists())
 
     def test_missing_or_unresolved_sdk_version_is_rejected_before_maven(self):
         for case, error in (("", "concrete SDK version"), ("${revision}", "concrete SDK version"),
@@ -288,19 +331,73 @@ class RunnerIntegrationTests(unittest.TestCase):
         for corruption in ("installed-pom", "embedded-pom", "embedded-properties"):
             def run(command, **kwargs):
                 if "test" in command:
-                    write_report(self.root / "artifacts/package-consumer/target/surefire-reports")
+                    self.write_consumer_report(command)
                 else:
                     self.install_fixture_packages("0.5.0")
-                    base = self.root / "artifacts/maven-repository/io/pipelogiq/pipelogiq-sdk-core/0.5.0"
+                    base = self.root / "artifacts/maven-repository/com/pipelogiq/pipelogiq-sdk-core/0.5.0"
                     pom = base / "pipelogiq-sdk-core-0.5.0.pom"
                     if corruption == "installed-pom":
                         pom.write_text(pom.read_text().replace("0.5.0", "0.4.0"))
                     else:
-                        metadata = "META-INF/maven/io.pipelogiq/pipelogiq-sdk-core/"
+                        metadata = "META-INF/maven/com.pipelogiq/pipelogiq-sdk-core/"
                         with zipfile.ZipFile(base / "pipelogiq-sdk-core-0.5.0.jar", "w") as archive:
                             content = pom.read_text()
                             archive.writestr(metadata + "pom.xml", content.replace("0.5.0", "0.4.0") if corruption == "embedded-pom" else content)
-                            archive.writestr(metadata + "pom.properties", "groupId=io.pipelogiq\nartifactId=pipelogiq-sdk-core\nversion=0.4.0\n")
+                            archive.writestr(metadata + "pom.properties", "groupId=com.pipelogiq\nartifactId=pipelogiq-sdk-core\nversion=0.4.0\n")
+                return subprocess.CompletedProcess(command, 0)
+
+            with self.subTest(corruption=corruption), patch.object(PACKAGES.subprocess, "run", side_effect=run):
+                with self.assertRaisesRegex(SystemExit, "drift"):
+                    PACKAGES.main(root=self.root)
+                self.assertFalse((self.root / "artifacts/package-verification.json").exists())
+
+    def test_legacy_or_mixed_sdk_dependencies_fail_before_maven(self):
+        for relative_path in ("pom.xml", "sdk-http/pom.xml"):
+            for group in ("io.pipelogiq", "com.unrelated"):
+                self.write_pom("0.5.0")
+                path = self.root / relative_path
+                tree = ET.parse(path)
+                dependency = tree.getroot().find(".//pom:dependency", PACKAGES.NS)
+                dependency.find("pom:groupId", PACKAGES.NS).text = group
+                dependency.find("pom:artifactId", PACKAGES.NS).text = "pipelogiq-sdk-core"
+                dependency.find("pom:version", PACKAGES.NS).text = "${project.version}"
+                tree.write(path, encoding="unicode")
+                with self.subTest(path=relative_path, group=group), patch.object(PACKAGES.subprocess, "run") as run:
+                    with self.assertRaisesRegex(SystemExit, "dependency coordinates drift"):
+                        PACKAGES.main(root=self.root)
+                    run.assert_not_called()
+                    self.assertFalse((self.root / "artifacts/package-verification.json").exists())
+
+    def test_installed_or_embedded_legacy_coordinates_cannot_produce_pass_manifest(self):
+        cases = ("installed-group", "installed-parent", "installed-dependency", "embedded-dependency",
+                 "embedded-properties", "legacy-metadata", "mixed-metadata")
+        for corruption in cases:
+            def run(command, **kwargs):
+                if "test" in command:
+                    self.write_consumer_report(command)
+                else:
+                    self.install_fixture_packages("0.5.0")
+                    base = self.root / "artifacts/maven-repository/com/pipelogiq/pipelogiq-sdk-core/0.5.0"
+                    pom = base / "pipelogiq-sdk-core-0.5.0.pom"
+                    content = pom.read_text()
+                    legacy_dependency = content.replace("<dependency><groupId>com.pipelogiq</groupId>", "<dependency><groupId>io.pipelogiq</groupId>")
+                    if corruption == "installed-group":
+                        pom.write_text(content.replace("com.pipelogiq", "io.pipelogiq"))
+                    elif corruption == "installed-parent":
+                        content = content.replace("<parent><groupId>com.pipelogiq</groupId>", "<parent><groupId>io.pipelogiq</groupId>")
+                        pom.write_text(content.replace("</parent>", "</parent><groupId>com.pipelogiq</groupId>"))
+                    elif corruption == "installed-dependency":
+                        pom.write_text(legacy_dependency)
+                    else:
+                        metadata = "META-INF/maven/com.pipelogiq/pipelogiq-sdk-core/"
+                        legacy = "META-INF/maven/io.pipelogiq/pipelogiq-sdk-core/"
+                        with zipfile.ZipFile(base / "pipelogiq-sdk-core-0.5.0.jar", "w") as archive:
+                            prefix = legacy if corruption == "legacy-metadata" else metadata
+                            archive.writestr(prefix + "pom.xml", legacy_dependency if corruption == "embedded-dependency" else content)
+                            group = "io.pipelogiq" if corruption == "embedded-properties" else "com.pipelogiq"
+                            archive.writestr(prefix + "pom.properties", f"groupId={group}\nartifactId=pipelogiq-sdk-core\nversion=0.5.0\n")
+                            if corruption == "mixed-metadata":
+                                archive.writestr(legacy + "pom.xml", content)
                 return subprocess.CompletedProcess(command, 0)
 
             with self.subTest(corruption=corruption), patch.object(PACKAGES.subprocess, "run", side_effect=run):

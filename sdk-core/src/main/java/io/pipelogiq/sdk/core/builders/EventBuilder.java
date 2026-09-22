@@ -23,7 +23,11 @@ public final class EventBuilder implements AutoCloseable {
   }
 
   public static EventBuilder create(String name, Class<?> handler, PipelogiqOptions options) {
-    return create(name, handler.getSimpleName(), options);
+    return create(name, PipelineBuilder.handlerName(handler), options);
+  }
+
+  public static EventBuilder create(String name, Class<?> handler, PipelogiqApiClient api) {
+    return create(name, PipelineBuilder.handlerName(handler), api);
   }
 
   public EventBuilder addLabel(String k, String v) {

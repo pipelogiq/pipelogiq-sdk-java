@@ -23,8 +23,8 @@ public final class AgentRuntime {
   private final Planner planner;
   private final ToolRegistry tools;
   private final ToolExecutor executor;
-  private AgentSessionStore sessions;
-  private AgentMemoryStore memory;
+  private AgentSessionStore sessions = new InMemorySessionStore();
+  private AgentMemoryStore memory = new InMemoryMemoryStore();
   private NotificationRouter notifications;
   private Critic critic;
   private LifecycleObserver observer;
@@ -41,8 +41,29 @@ public final class AgentRuntime {
     this(options, new LlmPlanner(options), tools);
   }
 
+  /** Creates a framework-independent runtime with in-memory sessions and memory by default. */
+  public static AgentRuntimeBuilder builder() {
+    return new AgentRuntimeBuilder();
+  }
+
+  /** The configured store is caller-owned; use it to inspect or clear conversation history. */
+  public AgentSessionStore sessions() {
+    return sessions;
+  }
+
+  /** The configured store is caller-owned; applications and tools may record memories here. */
+  public AgentMemoryStore memory() {
+    return memory;
+  }
+
   public AgentRuntime sessions(AgentSessionStore value) {
     sessions = value;
+    return this;
+  }
+
+  /** Explicitly disables cross-pipeline history while keeping per-run context and memory. */
+  public AgentRuntime withoutSessionHistory() {
+    sessions = null;
     return this;
   }
 
@@ -53,6 +74,13 @@ public final class AgentRuntime {
 
   public AgentRuntime notifications(NotificationRouter value) {
     notifications = value;
+    return this;
+  }
+
+  /** Adds a channel while preserving other configured routes. Configure before starting workers. */
+  public AgentRuntime notificationChannel(String name, NotificationChannel value) {
+    if (notifications == null) notifications = new NotificationRouter();
+    notifications.register(name, value);
     return this;
   }
 
@@ -174,8 +202,10 @@ public final class AgentRuntime {
     var history = list(c, CONVERSATION_HISTORY, ConversationTurn.class);
     if (step == 1 && history.isEmpty() && sessions != null && !string(c, SESSION_ID).isEmpty()) {
       List<ConversationTurn> saved = sessions.load(string(c, SESSION_ID));
-      if (saved != null) {
-        history.addAll(saved);
+      if (saved != null && !saved.isEmpty()) {
+        history.addAll(
+            saved.subList(
+                Math.max(0, saved.size() - options.maxSessionHistoryTurns), saved.size()));
         history.add(new ConversationTurn("user_message", null, string(c, ORIGINAL_MESSAGE), null));
         c.put(CONVERSATION_HISTORY, history);
       }

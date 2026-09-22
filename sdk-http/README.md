@@ -1,8 +1,15 @@
 # HTTP worker
 
+Artifact: `com.pipelogiq:pipelogiq-sdk-http:0.5.0`. The default [`pipelogiq-sdk`](../sdk-runtime/README.md) dependency already includes it. For a normal application, select `transport: http` and use the [three-call worker recipe](../docs/getting-started.md#worker-process). The lower-level runner below is for applications that explicitly own lifecycle.
+
 `io.pipelogiq.sdk.http.HttpPipelineRunner` uses only the Java HTTP client. It implements the same `WorkerRunner` and `HandlerRegistry` contracts as the AMQP runner.
 
 ```java
+import io.pipelogiq.sdk.http.HttpPipelineRunner;
+import java.time.Duration;
+
+// Inside application startup; options and business handler classes are supplied by the application.
+// The application must call worker.close()/stop from its own lifecycle callback.
 try (var worker = new HttpPipelineRunner(options)) {
     worker.register("ProcessOrder", Order.class, ProcessOrderHandler::new);
     var lifetime = worker.start();
@@ -21,3 +28,5 @@ try (var worker = new HttpPipelineRunner(options)) {
 - Worker requests send the application API key and `X-Worker-Session` separately. A worker token must not replace the application Bearer API key on gateway routes.
 
 For custom TLS trust or proxy settings, inject a configured `HttpClient` into `PipelogiqApiClient`, then pass that client to the runner constructor. The runner does not close caller-owned API clients. Trace context is bound on the invocation thread; propagate it explicitly when creating your own asynchronous tasks.
+
+Configuration and lifecycle: [configuration reference](../docs/configuration.md), [worker ownership/cancellation](../docs/workers.md). For application code that does not already manage process lifetime, prefer `.run()` so shutdown does not depend on manually closing a runner from another callback.

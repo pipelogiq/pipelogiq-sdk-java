@@ -1,7 +1,10 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
-<parent><groupId>io.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.0</version></parent><artifactId>pipelogiq-sdk-examples</artifactId>
-<dependencies>
-<dependency><groupId>io.pipelogiq</groupId><artifactId>pipelogiq-sdk-http</artifactId><version>${project.version}</version></dependency>
-<dependency><groupId>io.pipelogiq</groupId><artifactId>pipelogiq-sdk-amqp</artifactId><version>${project.version}</version></dependency>
-<dependency><groupId>io.pipelogiq</groupId><artifactId>pipelogiq-sdk-agent</artifactId><version>${project.version}</version></dependency>
+<parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.0</version></parent><artifactId>pipelogiq-sdk-examples</artifactId>
+<dependencies><dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-spring-boot-starter</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-http</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-amqp</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-agent</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-testing</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
 </dependencies></project>

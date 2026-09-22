@@ -163,31 +163,57 @@ public class PipelogiqApiClient implements AutoCloseable {
   }
 
   public JsonNode getPipeline(long id) {
-    return request("GET", "pipelines/" + id(id), null);
+    return await(getPipelineAsync(id));
+  }
+
+  public CompletableFuture<JsonNode> getPipelineAsync(long id) {
+    return requestAsync("GET", "pipelines/" + id(id), null);
+  }
+
+  /** Gets a pipeline with a caller-specified request deadline, useful for bounded polling. */
+  public CompletableFuture<JsonNode> getPipelineAsync(long id, Duration timeout) {
+    return requestAsync("GET", "pipelines/" + id(id), null, timeout, Map.of());
   }
 
   public JsonNode getPipelineByIdempotencyKey(String key) {
-    return request(
+    return await(getPipelineByIdempotencyKeyAsync(key));
+  }
+
+  public CompletableFuture<JsonNode> getPipelineByIdempotencyKeyAsync(String key) {
+    return requestAsync(
         "POST",
         "pipelines/by-idempotency-key",
         Json.object().put("idempotencyKey", required(key, "idempotencyKey").trim()));
   }
 
   public JsonNode cancelPipeline(long id) {
-    return request("POST", "pipelines/" + id(id) + "/cancel", Json.object());
+    return await(cancelPipelineAsync(id));
+  }
+
+  public CompletableFuture<JsonNode> cancelPipelineAsync(long id) {
+    return requestAsync("POST", "pipelines/" + id(id) + "/cancel", Json.object());
   }
 
   public JsonNode appendStages(long id, List<ObjectNode> stages) {
+    return await(appendStagesAsync(id, stages));
+  }
+
+  public CompletableFuture<JsonNode> appendStagesAsync(long id, List<ObjectNode> stages) {
     ArrayNode array = Json.MAPPER.createArrayNode();
     stages.forEach(s -> array.add(normalizeStage(s)));
-    return request("POST", "pipelines/" + id(id) + "/stages", Json.object().set("stages", array));
+    return requestAsync(
+        "POST", "pipelines/" + id(id) + "/stages", Json.object().set("stages", array));
   }
 
   public JsonNode resumeStage(long id, boolean approved, String reason) {
+    return await(resumeStageAsync(id, approved, reason));
+  }
+
+  public CompletableFuture<JsonNode> resumeStageAsync(long id, boolean approved, String reason) {
     if (!approved) required(reason, "rejectionReason");
     ObjectNode body = Json.object().put("approved", approved);
     if (reason != null) body.put("rejectionReason", reason);
-    return request("POST", "stages/" + id(id) + "/resume", body);
+    return requestAsync("POST", "stages/" + id(id) + "/resume", body);
   }
 
   public JsonNode bootstrap(ObjectNode body) {
@@ -199,24 +225,53 @@ public class PipelogiqApiClient implements AutoCloseable {
         Map.of("Authorization", "Bearer " + options.apiKey()));
   }
 
+  public CompletableFuture<JsonNode> bootstrapAsync(ObjectNode body) {
+    return requestAsync(
+        "POST",
+        "workers/bootstrap",
+        body,
+        options.apiTimeout(),
+        Map.of("Authorization", "Bearer " + options.apiKey()));
+  }
+
   public JsonNode heartbeat(String session, ObjectNode body) {
     return sessionRequest("workers/heartbeat", body, session);
+  }
+
+  public CompletableFuture<JsonNode> heartbeatAsync(String session, ObjectNode body) {
+    return sessionRequestAsync("workers/heartbeat", body, session);
   }
 
   public JsonNode workerEvents(String session, ObjectNode body) {
     return sessionRequest("workers/events", body, session);
   }
 
+  public CompletableFuture<JsonNode> workerEventsAsync(String session, ObjectNode body) {
+    return sessionRequestAsync("workers/events", body, session);
+  }
+
   public JsonNode shutdown(String session, ObjectNode body) {
     return sessionRequest("workers/shutdown", body, session);
+  }
+
+  public CompletableFuture<JsonNode> shutdownAsync(String session, ObjectNode body) {
+    return sessionRequestAsync("workers/shutdown", body, session);
   }
 
   public JsonNode acquireLease(long id, String session, ObjectNode body) {
     return sessionRequest("stages/" + id(id) + "/lease/acquire", body, session);
   }
 
+  public CompletableFuture<JsonNode> acquireLeaseAsync(long id, String session, ObjectNode body) {
+    return sessionRequestAsync("stages/" + id(id) + "/lease/acquire", body, session);
+  }
+
   public JsonNode renewLease(long id, String session, ObjectNode body) {
     return sessionRequest("stages/" + id(id) + "/lease/renew", body, session);
+  }
+
+  public CompletableFuture<JsonNode> renewLeaseAsync(long id, String session, ObjectNode body) {
+    return sessionRequestAsync("stages/" + id(id) + "/lease/renew", body, session);
   }
 
   public JsonNode pullJob(String queue, int waitSeconds, String session) {
@@ -230,8 +285,26 @@ public class PipelogiqApiClient implements AutoCloseable {
         sessionHeaders(session));
   }
 
+  public CompletableFuture<JsonNode> pullJobAsync(String queue, int waitSeconds, String session) {
+    if (waitSeconds < 0 || waitSeconds > 20)
+      throw new IllegalArgumentException("waitSeconds must be 0..20");
+    return requestAsync(
+        "POST",
+        "jobs/pull",
+        Json.object().put("queue", required(queue, "queue")).put("waitSeconds", waitSeconds),
+        options.apiTimeout().plusSeconds(waitSeconds),
+        sessionHeaders(session));
+  }
+
   public JsonNode ackJob(String token, boolean requeue) {
     return request(
+        "POST",
+        "jobs/ack",
+        Json.object().put("token", required(token, "token")).put("requeue", requeue));
+  }
+
+  public CompletableFuture<JsonNode> ackJobAsync(String token, boolean requeue) {
+    return requestAsync(
         "POST",
         "jobs/ack",
         Json.object().put("token", required(token, "token")).put("requeue", requeue));
@@ -247,8 +320,24 @@ public class PipelogiqApiClient implements AutoCloseable {
     return sessionRequest("stages/" + id(id) + "/result", copy, session);
   }
 
+  public CompletableFuture<JsonNode> postStageResultAsync(
+      long id, String session, ObjectNode body) {
+    ObjectNode copy = body.deepCopy();
+    if (copy.path("appendedStages").isArray()) {
+      ArrayNode stages = Json.MAPPER.createArrayNode();
+      copy.get("appendedStages").forEach(s -> stages.add(normalizeStage((ObjectNode) s)));
+      copy.set("appendedStages", stages);
+    }
+    return sessionRequestAsync("stages/" + id(id) + "/result", copy, session);
+  }
+
   private JsonNode sessionRequest(String path, Object body, String session) {
     return request("POST", path, body, options.apiTimeout(), sessionHeaders(session));
+  }
+
+  private CompletableFuture<JsonNode> sessionRequestAsync(
+      String path, Object body, String session) {
+    return requestAsync("POST", path, body, options.apiTimeout(), sessionHeaders(session));
   }
 
   private static Map<String, String> sessionHeaders(String session) {
@@ -260,6 +349,12 @@ public class PipelogiqApiClient implements AutoCloseable {
     ObjectNode copy = body.deepCopy();
     copy.put("apiKey", options.apiKey());
     return request("POST", "logs", copy);
+  }
+
+  public CompletableFuture<JsonNode> postLogAsync(ObjectNode body) {
+    ObjectNode copy = body.deepCopy();
+    copy.put("apiKey", options.apiKey());
+    return requestAsync("POST", "logs", copy);
   }
 
   public JsonNode putSchedule(String name, ObjectNode body) {
@@ -287,36 +382,65 @@ public class PipelogiqApiClient implements AutoCloseable {
   }
 
   public JsonNode getSchedule(String name) {
-    return request("GET", "schedules/" + segment(name), null);
+    return await(getScheduleAsync(name));
+  }
+
+  public CompletableFuture<JsonNode> getScheduleAsync(String name) {
+    return requestAsync("GET", "schedules/" + segment(name), null);
   }
 
   public JsonNode listSchedules(String status, String cursor, Integer limit) {
-    return request("GET", "schedules" + query(status, cursor, limit), null);
+    return await(listSchedulesAsync(status, cursor, limit));
+  }
+
+  public CompletableFuture<JsonNode> listSchedulesAsync(
+      String status, String cursor, Integer limit) {
+    return requestAsync("GET", "schedules" + query(status, cursor, limit), null);
   }
 
   public JsonNode scheduleRuns(String name, String cursor, Integer limit) {
-    return request(
+    return await(scheduleRunsAsync(name, cursor, limit));
+  }
+
+  public CompletableFuture<JsonNode> scheduleRunsAsync(String name, String cursor, Integer limit) {
+    return requestAsync(
         "GET", "schedules/" + segment(name) + "/runs" + query(null, cursor, limit), null);
   }
 
   public JsonNode pauseSchedule(String name) {
-    return scheduleAction(name, "pause", Json.object());
+    return await(pauseScheduleAsync(name));
+  }
+
+  public CompletableFuture<JsonNode> pauseScheduleAsync(String name) {
+    return scheduleActionAsync(name, "pause", Json.object());
   }
 
   public JsonNode resumeSchedule(String name) {
-    return scheduleAction(name, "resume", Json.object());
+    return await(resumeScheduleAsync(name));
+  }
+
+  public CompletableFuture<JsonNode> resumeScheduleAsync(String name) {
+    return scheduleActionAsync(name, "resume", Json.object());
   }
 
   public JsonNode archiveSchedule(String name) {
-    return scheduleAction(name, "archive", Json.object());
+    return await(archiveScheduleAsync(name));
+  }
+
+  public CompletableFuture<JsonNode> archiveScheduleAsync(String name) {
+    return scheduleActionAsync(name, "archive", Json.object());
   }
 
   public JsonNode triggerSchedule(String name, Object input) {
-    return scheduleAction(name, "trigger", Json.object().set("input", Json.value(input)));
+    return await(triggerScheduleAsync(name, input));
   }
 
-  private JsonNode scheduleAction(String name, String action, Object body) {
-    return request("POST", "schedules/" + segment(name) + "/" + action, body);
+  public CompletableFuture<JsonNode> triggerScheduleAsync(String name, Object input) {
+    return scheduleActionAsync(name, "trigger", Json.object().set("input", Json.value(input)));
+  }
+
+  private CompletableFuture<JsonNode> scheduleActionAsync(String name, String action, Object body) {
+    return requestAsync("POST", "schedules/" + segment(name) + "/" + action, body);
   }
 
   public static ObjectNode normalizePipeline(ObjectNode input) {
@@ -381,7 +505,8 @@ public class PipelogiqApiClient implements AutoCloseable {
     }
   }
 
-  private static <T, R> CompletableFuture<R> mapCancellable(
+  /** Maps a result without losing cancellation of the underlying HTTP request. */
+  public static <T, R> CompletableFuture<R> mapCancellable(
       CompletableFuture<T> source, Function<T, R> mapper) {
     CompletableFuture<R> mapped = new CompletableFuture<>();
     source.whenComplete(

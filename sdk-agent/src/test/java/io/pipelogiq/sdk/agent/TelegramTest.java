@@ -12,6 +12,31 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 
 class TelegramTest {
+  @Test
+  void convenienceBindingConnectsOutboundRepliesWithoutStartingPolling() throws Exception {
+    try (var http = new HttpFixture(r -> HttpFixture.json(Map.of("ok", true, "result", Map.of())));
+        var api = api(http.url());
+        var telegram = new TelegramAgent(options(http.url()), api)) {
+      var runtime =
+          new AgentRuntime(
+              new AgentOptions(),
+              AgentRuntimeTest.NEVER,
+              new io.pipelogiq.sdk.agent.tools.ToolRegistry());
+      telegram.attachTo(runtime);
+      assertTrue(http.requests.isEmpty(), "Construction and attachment must not make requests");
+      var context =
+          new StageContext(Json.object().put("pipelineId", 1).put("stageId", 2))
+              .put(AgentConstants.SESSION_ID, "tg:42")
+              .put(AgentConstants.ORIGINAL_MESSAGE, "hi")
+              .put(AgentConstants.REPLY_TARGET, ReplyTarget.telegram(42))
+              .put("agent:directAnswer", "Hello");
+      runtime.respond(context);
+      assertEquals(1, http.requests.size());
+      assertTrue(http.requests.get(0).path().endsWith("/sendMessage"));
+      assertEquals("Hello", http.requests.get(0).body().path("text").asText());
+    }
+  }
+
   private static ObjectNode pipeline() {
     var pipeline = Json.object().put("id", 10);
     pipeline

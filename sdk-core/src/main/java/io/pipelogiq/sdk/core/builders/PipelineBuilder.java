@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.*;
 import io.pipelogiq.sdk.core.*;
 import io.pipelogiq.sdk.core.api.PipelogiqApiClient;
+import io.pipelogiq.sdk.core.client.StageDefinition;
+import io.pipelogiq.sdk.core.execution.Stage;
 import io.pipelogiq.sdk.core.execution.StageContext;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -57,11 +59,36 @@ public class PipelineBuilder implements AutoCloseable {
 
   public PipelineBuilder withAction(
       String name, Class<?> handler, Object input, StageOptions options) {
-    return withAction(name, handler.getSimpleName(), input, options);
+    return withAction(name, handlerName(handler), input, options);
+  }
+
+  public PipelineBuilder withAction(String name, Class<?> handler, Object input) {
+    return withAction(name, handler, input, null);
+  }
+
+  public PipelineBuilder withAction(String name, Class<?> handler) {
+    return withAction(name, handler, null, null);
+  }
+
+  public PipelineBuilder withAction(String name, Class<?> handler, StageOptions options) {
+    return withAction(name, handler, null, options);
   }
 
   public PipelineBuilder withAction(Class<?> handler, Object input) {
-    return withAction(handler.getSimpleName(), handler.getSimpleName(), input);
+    return withAction(handlerName(handler), handlerName(handler), input);
+  }
+
+  public PipelineBuilder withAction(Class<?> handler) {
+    return withAction(handlerName(handler), handlerName(handler));
+  }
+
+  public PipelineBuilder withAction(Class<?> handler, StageOptions options) {
+    return withAction(handlerName(handler), handlerName(handler), options);
+  }
+
+  public PipelineBuilder addStage(StageDefinition stage) {
+    stages.add(Objects.requireNonNull(stage).toJson());
+    return this;
   }
 
   public PipelineBuilder asEvent(String name, String handler) {
@@ -70,7 +97,14 @@ public class PipelineBuilder implements AutoCloseable {
   }
 
   public PipelineBuilder asEvent(String name, Class<?> handler) {
-    return asEvent(name, handler.getSimpleName());
+    return asEvent(name, handlerName(handler));
+  }
+
+  /** Resolves stable annotation names while retaining support for existing class-name markers. */
+  public static String handlerName(Class<?> handler) {
+    Stage annotation = Objects.requireNonNull(handler).getDeclaredAnnotation(Stage.class);
+    return PipelogiqOptions.required(
+        annotation == null ? handler.getSimpleName() : annotation.value(), "handlerName");
   }
 
   public PipelineBuilder addLabel(String key, String value) {

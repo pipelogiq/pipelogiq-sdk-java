@@ -82,7 +82,7 @@ jobs:
           : "${MAVEN_GPG_PASSPHRASE:?Missing signing passphrase}"
           : "${MAVEN_GPG_KEY_FINGERPRINT:?Missing signing fingerprint}"
           ./mvnw -B -Prelease -Dcentral.skipPublishing=false -DskipTests \
-            -pl sdk-http,sdk-amqp,sdk-redis,sdk-postgres,sdk-testing -am clean deploy
+            -pl sdk-http,sdk-amqp,sdk-redis,sdk-postgres,sdk-testing,sdk-runtime,sdk-spring-boot-starter,sdk-observability -am clean deploy
           python3 scripts/verify_release_bundle.py target/central-publishing/central-bundle.zip
       - name: Preserve the signed bundle
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

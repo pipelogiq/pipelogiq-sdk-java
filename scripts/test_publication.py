@@ -11,7 +11,7 @@ import zipfile
 
 import check_publication as publication
 import prepare_release
-from release_versions import SDK_MODULES
+from release_versions import artifact_id, SDK_MODULES
 from verify_release_bundle import verify_bundle
 
 
@@ -81,11 +81,11 @@ class ReleaseBundleTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.bundle = Path(self.temp.name) / "bundle.zip"
 
-    def write_bundle(self, *, corrupt=False, missing=None, extra=False, signed=False, group_id="io.pipelogiq", library_group_id=None, parent_artifact_id="pipelogiq-sdk-parent", parent_version="0.5.0"):
+    def write_bundle(self, *, corrupt=False, missing=None, extra=False, signed=False, group_id="com.pipelogiq", library_group_id=None, parent_artifact_id="pipelogiq-sdk-parent", parent_version="0.5.0", repository_path="com/pipelogiq", dependency_group="com.pipelogiq"):
         with zipfile.ZipFile(self.bundle, "w") as archive:
             for module in (*SDK_MODULES, "parent"):
-                artifact = "pipelogiq-sdk-" + module
-                stem = "io/pipelogiq/" + artifact + "/0.5.0/" + artifact + "-0.5.0"
+                artifact = artifact_id(module)
+                stem = repository_path + "/" + artifact + "/0.5.0/" + artifact + "-0.5.0"
                 extensions = (".pom",) if module == "parent" else (".pom", ".jar", "-sources.jar", "-javadoc.jar")
                 for extension in extensions:
                     name = stem + extension
@@ -98,7 +98,8 @@ class ReleaseBundleTests(unittest.TestCase):
                     if module == "parent":
                         coordinates = f"<groupId>{group_id}</groupId><version>0.5.0</version>"
                         metadata = "<url>https://github.com/pipelogiq/pipelogiq-sdk-java</url><name>SDK</name><description>SDK</description><licenses><license><name>MIT</name></license></licenses><developers><developer><name>Pipelogiq</name></developer></developers><scm><url>fixture</url><connection>fixture</connection><developerConnection>fixture</developerConnection><tag>v0.5.0</tag></scm>"
-                    data = (f'<project xmlns="http://maven.apache.org/POM/4.0.0">{coordinates}<artifactId>{artifact}</artifactId>{metadata}</project>'.encode() if extension == ".pom" else b"fixture jar")
+                    dependencies = f"<dependencies><dependency><groupId>{dependency_group}</groupId><artifactId>pipelogiq-sdk-core</artifactId><version>0.5.0</version></dependency></dependencies>"
+                    data = (f'<project xmlns="http://maven.apache.org/POM/4.0.0">{coordinates}<artifactId>{artifact}</artifactId>{metadata}{dependencies}</project>'.encode() if extension == ".pom" else b"fixture jar")
                     archive.writestr(name, data)
                     if signed:
                         archive.writestr(name + ".asc", "fixture signature presence only")
@@ -109,7 +110,7 @@ class ReleaseBundleTests(unittest.TestCase):
 
     def test_preview_has_exact_artifacts_and_matching_checksums(self):
         self.write_bundle()
-        self.assertEqual(29, verify_bundle(self.bundle, "0.5.0", unsigned=True))
+        self.assertEqual(4 * len(SDK_MODULES) + 1, verify_bundle(self.bundle, "0.5.0", unsigned=True))
         with self.assertRaisesRegex(SystemExit, "missing signatures"):
             verify_bundle(self.bundle, "0.5.0")
 
@@ -122,13 +123,25 @@ class ReleaseBundleTests(unittest.TestCase):
 
     def test_signed_bundle_requires_all_signature_files(self):
         self.write_bundle(signed=True)
-        self.assertEqual(29, verify_bundle(self.bundle, "0.5.0"))
+        self.assertEqual(4 * len(SDK_MODULES) + 1, verify_bundle(self.bundle, "0.5.0"))
 
     def test_wrong_effective_group_or_parent_coordinates_are_rejected(self):
-        for options in ({"group_id": "com.unrelated"}, {"library_group_id": "com.unrelated"}, {"group_id": "com.unrelated", "library_group_id": "io.pipelogiq"}, {"parent_artifact_id": "unrelated-parent"}, {"parent_version": "0.4.0"}):
+        for options in ({"group_id": "com.unrelated"}, {"library_group_id": "com.unrelated"}, {"group_id": "com.unrelated", "library_group_id": "com.pipelogiq"}, {"group_id": "io.pipelogiq"}, {"library_group_id": "io.pipelogiq"}, {"group_id": "io.pipelogiq", "library_group_id": "com.pipelogiq"}, {"parent_artifact_id": "unrelated-parent"}, {"parent_version": "0.4.0"}):
             with self.subTest(options=options):
                 self.write_bundle(**options)
                 with self.assertRaisesRegex(SystemExit, "coordinates"):
+                    verify_bundle(self.bundle, "0.5.0", unsigned=True)
+
+    def test_legacy_repository_layout_and_mixed_sdk_dependencies_are_rejected(self):
+        cases = (
+            ({"repository_path": "io/pipelogiq"}, "unexpected SDK artifacts"),
+            ({"dependency_group": "io.pipelogiq"}, "dependency coordinates drift"),
+            ({"dependency_group": "com.unrelated"}, "dependency coordinates drift"),
+        )
+        for options, error in cases:
+            with self.subTest(options=options):
+                self.write_bundle(**options)
+                with self.assertRaisesRegex(SystemExit, error):
                     verify_bundle(self.bundle, "0.5.0", unsigned=True)
 
     def test_failed_preview_cannot_keep_a_stale_bundle_or_invoke_deploy(self):

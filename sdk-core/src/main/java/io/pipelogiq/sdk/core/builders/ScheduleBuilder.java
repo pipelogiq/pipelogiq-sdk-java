@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.pipelogiq.sdk.core.*;
 import io.pipelogiq.sdk.core.api.PipelogiqApiClient;
+import io.pipelogiq.sdk.core.client.CatchupPolicy;
+import io.pipelogiq.sdk.core.client.OverlapPolicy;
+import io.pipelogiq.sdk.core.client.StageDefinition;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -71,6 +74,18 @@ public final class ScheduleBuilder implements AutoCloseable {
     return this;
   }
 
+  public ScheduleBuilder overlapPolicy(OverlapPolicy policy) {
+    return overlapPolicy(Objects.requireNonNull(policy).wireValue());
+  }
+
+  public ScheduleBuilder catchup(CatchupPolicy policy) {
+    return catchup(policy, null);
+  }
+
+  public ScheduleBuilder catchup(CatchupPolicy policy, Integer max) {
+    return catchup(Objects.requireNonNull(policy).wireValue(), max);
+  }
+
   public ScheduleBuilder catchup(String policy, Integer max) {
     if (!List.of("None", "One", "All").contains(policy))
       throw new IllegalArgumentException("Unknown catch-up policy");
@@ -107,7 +122,40 @@ public final class ScheduleBuilder implements AutoCloseable {
 
   public ScheduleBuilder withAction(
       String name, Class<?> handler, Object input, StageOptions options) {
-    return withAction(name, handler.getSimpleName(), input, options);
+    return withAction(name, PipelineBuilder.handlerName(handler), input, options);
+  }
+
+  public ScheduleBuilder withAction(String name, Class<?> handler, Object input) {
+    return withAction(name, handler, input, null);
+  }
+
+  public ScheduleBuilder withAction(String name, Class<?> handler) {
+    return withAction(name, handler, null, null);
+  }
+
+  public ScheduleBuilder withAction(String name, Class<?> handler, StageOptions options) {
+    return withAction(name, handler, null, options);
+  }
+
+  public ScheduleBuilder withAction(Class<?> handler) {
+    return withAction(PipelineBuilder.handlerName(handler), handler, null, null);
+  }
+
+  public ScheduleBuilder withAction(Class<?> handler, Object input) {
+    return withAction(PipelineBuilder.handlerName(handler), handler, input, null);
+  }
+
+  public ScheduleBuilder withAction(Class<?> handler, StageOptions options) {
+    return withAction(PipelineBuilder.handlerName(handler), handler, null, options);
+  }
+
+  public ScheduleBuilder addStage(StageDefinition stage) {
+    definition.addStage(stage);
+    return this;
+  }
+
+  public ScheduleBuilder asEvent(String name, Class<?> handler) {
+    return asEvent(name, PipelineBuilder.handlerName(handler));
   }
 
   public ScheduleBuilder asEvent(String name, String handler) {

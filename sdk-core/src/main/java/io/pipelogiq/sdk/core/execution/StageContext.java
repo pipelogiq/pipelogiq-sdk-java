@@ -1,8 +1,11 @@
 package io.pipelogiq.sdk.core.execution;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.pipelogiq.sdk.core.Json;
+import io.pipelogiq.sdk.core.PipelogiqClient;
+import io.pipelogiq.sdk.core.TraceContext;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Instant;
@@ -21,6 +24,7 @@ public final class StageContext {
   private final Set<String> sensitive = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
   private final List<ObjectNode> logs = new ArrayList<>();
   private final AtomicBoolean cancelled = new AtomicBoolean();
+  private PipelogiqClient client;
 
   public StageContext(JsonNode dispatch) {
     this.dispatch = normalizeDispatch(Objects.requireNonNull(dispatch));
@@ -39,6 +43,24 @@ public final class StageContext {
       initial.put(key, baseline);
       if (item.path("isSensitive").asBoolean()) sensitive.add(key);
     }
+  }
+
+  /** A supplied client is borrowed; this context never closes it. */
+  public StageContext(JsonNode dispatch, PipelogiqClient client) {
+    this(dispatch);
+    this.client = Objects.requireNonNull(client, "client");
+  }
+
+  synchronized void bindClient(PipelogiqClient client) {
+    if (this.client == null) this.client = client;
+  }
+
+  /** Shared application client available to worker handlers; no per-invocation connections. */
+  public synchronized PipelogiqClient pipelogiq() {
+    if (client == null)
+      throw new IllegalStateException(
+          "No Pipelogiq client is bound to this isolated context; supply one to HandlerRegistry or StageContext.");
+    return client;
   }
 
   /** Accepts historical PascalCase .NET envelopes as well as current camelCase server messages. */
@@ -133,8 +155,46 @@ public final class StageContext {
   }
 
   public synchronized <T> T get(String key, Class<T> type) {
+    Objects.requireNonNull(type, "type");
     Object value = values.get(key);
     return type.isInstance(value) ? type.cast(value) : Json.MAPPER.convertValue(value, type);
+  }
+
+  /** Reads generic values such as a List of domain records without losing element types. */
+  public synchronized <T> T get(String key, TypeReference<T> type) {
+    return Json.MAPPER.convertValue(values.get(key), Objects.requireNonNull(type, "type"));
+  }
+
+  /** Missing/null data becomes MISSING_REQUIRED_DATA; incompatible present data is VALIDATION_ERROR. */
+  public synchronized <T> T require(String key, Class<T> type) {
+    Objects.requireNonNull(type, "type");
+    requireValue(key);
+    try {
+      T result = get(key, type);
+      if (result == null) throw new InvalidContextDataException(null);
+      return result;
+    } catch (IllegalArgumentException ex) {
+      throw new InvalidContextDataException(ex);
+    }
+  }
+
+  public synchronized <T> T require(String key, TypeReference<T> type) {
+    Objects.requireNonNull(type, "type");
+    requireValue(key);
+    try {
+      T result = get(key, type);
+      if (result == null) throw new InvalidContextDataException(null);
+      return result;
+    } catch (IllegalArgumentException ex) {
+      throw new InvalidContextDataException(ex);
+    }
+  }
+
+  private void requireValue(String key) {
+    validateKey(key);
+    Object value = values.get(key);
+    if (value == null || value instanceof JsonNode node && node.isNull())
+      throw new MissingContextDataException();
   }
 
   public synchronized StageContext put(String key, Object value) {
@@ -291,31 +351,33 @@ public final class StageContext {
     return dispatch.deepCopy();
   }
 
-  void startTrace() {
+  TraceContext.Scope startTrace() {
     String parent = traceparent();
     if (parent == null) {
       Object contextParent = get("traceparent");
       if (contextParent instanceof String p) parent = p;
     }
-    String trace = UUID.randomUUID().toString().replace("-", "");
-    String flags = "01";
+    String state = tracestate();
+    if (state == null && get("tracestate") instanceof String s) state = s;
+    TraceContext incoming = null;
     if (parent != null
         && parent.matches("[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}")
         && !parent.substring(3, 35).equals("0".repeat(32))
         && !parent.substring(36, 52).equals("0".repeat(16))
         && !parent.startsWith("ff")) {
-      trace = parent.substring(3, 35);
-      flags = parent.substring(53);
+      incoming = new TraceContext("00" + parent.substring(2), state);
     }
-    String span = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
-    String current = "00-" + trace + "-" + span + "-" + flags;
+    TraceContext.Scope scope = TraceContext.startSpan("pipelogiq.stage", incoming);
+    String current = scope.context().traceparent();
+    String trace = current.substring(3, 35);
+    String span = current.substring(36, 52);
     dispatch.put("traceparent", current).put("traceId", trace).put("spanId", span);
     put("traceparent", current);
-    String state = tracestate();
-    if (state == null && get("tracestate") instanceof String s) state = s;
+    state = scope.context().tracestate();
     if (state != null && !state.isBlank()) {
       dispatch.put("tracestate", state);
       put("tracestate", state);
     }
+    return scope;
   }
 }

@@ -1,5 +1,7 @@
 # Source hygiene and secret checks
 
+This is a contributor guide. Application setup is in [getting started](getting-started.md); the complete guide map is in [the documentation index](index.md).
+
 Enable the checked-in hook once per clone:
 
 ```sh
@@ -40,3 +42,5 @@ Keep build output in ignored output directories and publish it as release
 artifacts. Do not bypass a failing check by broadening exclusions. Rotate an
 exposed credential in every environment using it; deleting the file or rewriting
 Git history does not revoke that credential.
+
+Documentation and downloadable examples use environment placeholders for API and provider keys. Before regenerating the companion website's Java source archives, run the repository and secret checks above. Generated Maven repositories, reports, logs and application-specific configuration stay outside the source archive. Verify the website's download manifest after regeneration; do not replace a source archive with a local working directory containing ignored secrets or build output.

@@ -2,6 +2,7 @@ package io.pipelogiq.sdk.core.builders;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.pipelogiq.sdk.core.Json;
+import io.pipelogiq.sdk.core.client.Backoff;
 import java.time.Duration;
 import java.util.*;
 
@@ -50,9 +51,17 @@ public final class StageOptions {
     return this;
   }
 
+  public StageOptions backoff(Backoff value) {
+    return backoff(Objects.requireNonNull(value).wireValue());
+  }
+
   public StageOptions maxRetryInterval(int v) {
     values.put("maxRetryInterval", nonNegative(v));
     return this;
+  }
+
+  public StageOptions maxRetryInterval(Duration value) {
+    return maxRetryInterval(seconds(value));
   }
 
   public StageOptions jitter(boolean v) {
