@@ -1,6 +1,6 @@
 # Spring Boot integration
 
-The optional `pipelogiq-sdk-spring-boot-starter` integrates with Spring Boot 3. Its source dependency is Boot 3.5.16; plain Java workers do not require Spring. Use a normal Spring Boot application and add:
+The optional `pipelogiq-sdk-spring-boot-starter` integrates a dedicated worker service with Spring Boot 3. Its source dependency is Boot 3.5.16; plain Java workers do not require Spring. Add it to the worker application:
 
 ```xml
 <dependency>
@@ -29,7 +29,7 @@ pipelogiq:
   max-concurrency: 4
 ```
 
-`spring.main.keep-alive: true` keeps this standalone, non-web Spring process alive after startup. A web server normally provides its own process lifetime. The SDK's background worker threads alone do not keep a headless JVM alive.
+`spring.main.keep-alive: true` keeps this standalone, non-web worker process alive after startup. Deploy it as a continuously running service. The SDK's background threads alone do not keep a headless JVM alive.
 
 Spring property sources and precedence apply. See [configuration](configuration.md#spring-boot-differences) for environment aliases and the Spring-only `auto-startup` setting.
 
@@ -53,21 +53,24 @@ public class OrdersApplication {
 
 `@Component`, `@Bean` and `@Import` are all valid ways to supply stage beans. `@Stage` supplies the wire name; it does **not** register a Spring bean. The starter discovers `StageHandler` beans, resolves their target metadata, registers them and owns worker startup/shutdown. Do not register the same wire name twice.
 
-When there are no stage beans, the application has only API/typed client beans and no worker. This is useful for a web API that submits work while a separate service executes it.
+When there are no stage beans, the application has only API/typed client beans and no worker. Use that configuration in a separate producer application, such as a web API, while the dedicated worker service executes its submitted work.
 
-## Inject the typed producer client
+## Use the client in a separate Spring producer
 
-Add this service in the same package:
+Add this service to a different Spring application with no stage beans. Share the DTO and stable stage contracts; do not import the worker implementations into the producer context:
 
 ```java
 package example;
 
 import io.pipelogiq.sdk.core.PipelogiqClient;
 import io.pipelogiq.sdk.core.client.PipelineResponse;
+import io.pipelogiq.sdk.core.client.StageRef;
 import org.springframework.stereotype.Service;
 
 @Service
 public final class OrderSubmission {
+  private static final StageRef<Order> VALIDATE = StageRef.of("ValidateOrder", Order.class);
+  private static final StageRef<Void> RECORD = StageRef.noInput("RecordOrder");
   private final PipelogiqClient client;
 
   public OrderSubmission(PipelogiqClient client) {
@@ -77,14 +80,14 @@ public final class OrderSubmission {
   public PipelineResponse submit(Order order) {
     return client.pipeline("Process order")
         .idempotencyKey("order-" + order.orderId())
-        .stage(ValidateOrder.class, order)
-        .stage(RecordOrder.class)
+        .stage(VALIDATE, order)
+        .stage(RECORD)
         .send();
   }
 }
 ```
 
-Spring owns the injected client. Do not use try-with-resources around it in a request handler. Asynchronous methods can return the corresponding `CompletableFuture`; see [typed workflows](workflows.md).
+This service belongs to the producer application, not the worker service above. Spring owns the injected client. Do not use try-with-resources around it in a request handler. Asynchronous methods can return the corresponding `CompletableFuture`; see [typed workflows](workflows.md).
 
 ## Choose bean lifetimes
 
@@ -154,6 +157,6 @@ The starter opens/closes the scope, while Spring's destruction metadata controls
 
 Startup uses Spring `SmartLifecycle`: handlers/dependencies are available before the worker connects; shutdown stops the worker before dependent beans are destroyed. Readiness failures fail startup. A closed handle is terminal; create a new application context/worker to restart.
 
-`pipelogiq.auto-startup: false` is useful for controlled tests. It prevents automatic lifecycle start; it does not remove beans. Start the provided `PipelogiqWorkerLifecycle` explicitly only when the surrounding application is ready. Do not combine Spring hosting with standalone `.run()` or a second shutdown hook.
+`pipelogiq.auto-startup: false` is useful for controlled tests. It prevents automatic lifecycle start; it does not remove beans. Tests may start the provided `PipelogiqWorkerLifecycle` explicitly when needed. Do not use this as a production hosting mode, and do not combine Spring hosting with standalone `.run()` or a second shutdown hook.
 
 The auto-configuration backs off when a matching `PipelogiqApiClient`, `PipelogiqClient` or `WorkerHandle` bean exists. Override only what your application owns, and preserve shutdown ordering. A custom low-level client can supply Java HTTP TLS/proxy configuration. A custom worker can register [agent handlers](advanced-runtime.md#agent-construction) in addition to application stages; the starter discovers stage beans, not an arbitrary `AgentRuntime` bean automatically.

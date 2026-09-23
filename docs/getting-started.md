@@ -1,6 +1,6 @@
 # First worker and pipeline
 
-This example has two processes: a worker executes stages; a producer submits a pipeline. Both connect to an existing Pipelogiq application. The server persists work and decides which stage executes next.
+This example has two processes: a continuously running worker service executes stages, while a separate producer submits a pipeline. Keep this separation in production. Both connect to an existing Pipelogiq application, and the server persists work and decides which stage executes next.
 
 ## Prerequisites and dependency
 
@@ -181,7 +181,7 @@ mvn compile dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
 java -cp "target/classes:$(cat target/classpath.txt)" example.OrdersApp
 ```
 
-Leave that terminal running. In another terminal, with the same working directory and connection environment:
+Leave that terminal running; it represents the independently deployed worker service. In another terminal, with the same working directory and connection environment, run the producer. In production the producer normally lives in an API service, scheduled job or another application and never starts the worker:
 
 ```sh
 java -cp "target/classes:$(cat target/classpath.txt)" example.SubmitOrder

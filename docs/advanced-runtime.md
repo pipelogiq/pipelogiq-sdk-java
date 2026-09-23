@@ -192,7 +192,7 @@ Register it with `.observer(new AuditObserver())`. Additional callbacks cover ap
 
 ## Telegram attachment and lifecycle
 
-`TelegramAgent` binds the same bot instance to outbound notifications and inbound polling. Construction and attachment make no network requests. Start polling only after the worker is ready:
+`TelegramAgent` binds the same bot instance to outbound notifications and inbound polling. This remains a dedicated agent-worker process; the Telegram poller is another component owned by that worker service, not a producer application. Construction and attachment make no network requests. Start polling only after the worker is ready:
 
 ```java
 import io.pipelogiq.sdk.agent.telegram.TelegramAgent;
@@ -223,7 +223,7 @@ try (var api = new PipelogiqApiClient(connection.options());
 }
 ```
 
-The surrounding application supplies `agent` from the earlier setup. This advanced example coordinates two independently owned services; a framework may manage both lifecycles instead. Closing the Telegram helper stops polling; it does not close the supplied API client. Existing notification routes are preserved when attaching Telegram. Use `TelegramAgentChannel` directly when you need custom polling integration. Telegram sessions remain scoped to the chat, including shared history inside a group chat. The SDK continues to check the pipeline, stage, chat and sender for approvals.
+The worker process supplies `agent` from the earlier setup. This advanced entry point coordinates the worker runtime and Telegram polling inside one dedicated worker service; a framework may manage both lifecycles instead. Producer applications remain separate. Closing the Telegram helper stops polling; it does not close the supplied API client. Existing notification routes are preserved when attaching Telegram. Use `TelegramAgentChannel` directly when you need custom polling integration. Telegram sessions remain scoped to the chat, including shared history inside a group chat. The SDK continues to check the pipeline, stage, chat and sender for approvals.
 
 ## Export traces and metrics through OpenTelemetry
 

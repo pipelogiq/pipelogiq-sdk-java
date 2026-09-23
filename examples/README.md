@@ -1,6 +1,6 @@
 # Runnable Java SDK cookbook
 
-Start with the orders worker and producer. Each later recipe introduces one feature and reuses the same configuration. Pipeline creation, waiting and schedule management use the typed client; the SDK owns polling, connections, leases and shutdown.
+Start with the orders worker and producer as two separate processes. Keep that boundary in production: deploy the worker as a continuously running service, while APIs, jobs and CLIs submit work through the typed client without hosting handlers. Each later recipe introduces one feature and reuses the same configuration. The SDK owns polling, connections, leases and shutdown.
 
 | Recipe | Entry point | What it demonstrates |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ Pipelogiq.worker()
     .run();
 ```
 
-The process stays running. The server shows worker `orders-java` as online after bootstrap. Press Ctrl+C to stop it; the SDK stops intake and drains active work. Starting a worker does not submit pipelines.
+The process stays running and represents a dedicated worker service. The server shows worker `orders-java` as online after bootstrap. Press Ctrl+C to stop it; the SDK stops intake and drains active work. Starting a worker does not submit pipelines.
 
 Read [ValidateOrder.java](src/main/java/io/pipelogiq/sdk/examples/ValidateOrder.java), [RecordOrder.java](src/main/java/io/pipelogiq/sdk/examples/RecordOrder.java) and [Order.java](src/main/java/io/pipelogiq/sdk/examples/Order.java). Validation stores an `Order` in context; the second stage uses `context.require("validatedOrder", Order.class)`. The demo records `recorded=true`; it does not charge a customer or write an order to a database. `@Stage` names are stable contracts shared with producers.
 
@@ -82,7 +82,7 @@ Leave the worker running. Terminal B:
 example CreateOrder
 ```
 
-[CreateOrder.java](src/main/java/io/pipelogiq/sdk/examples/CreateOrder.java) contains the complete minimal producer: connect, submit two stages and wait up to 60 seconds. It prints `Pipeline <id>: COMPLETED` and `Recorded: true`. Running it again reuses the same pipeline because its key is `demo-order-intro-123`. Change that key and order ID for a new operation. The SDK waits for any terminal status, so business code should inspect the returned status before treating the operation as successful.
+[CreateOrder.java](src/main/java/io/pipelogiq/sdk/examples/CreateOrder.java) contains the complete minimal producer: connect, submit two stages and wait up to 60 seconds. It does not start or register a worker. In production the same producer code belongs in an API service, scheduled job or another application. It prints `Pipeline <id>: COMPLETED` and `Recorded: true`. Running it again reuses the same pipeline because its key is `demo-order-intro-123`. Change that key and order ID for a new operation. The SDK waits for any terminal status, so business code should inspect the returned status before treating the operation as successful.
 
 For custom inputs and separate submit/inspect/wait operations, use the fuller CLI:
 
