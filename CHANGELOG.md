@@ -10,6 +10,9 @@ The first stable Java SDK version, with ten Maven libraries targeting Java 17+. 
 - Inferred handler input types, `NoInputStageHandler`, required context reads and stable `@Stage` wire names shared by workers and producers.
 - Typed producer operations and cancellable async requests/waits; optional Spring Boot lifecycle/scopes and OpenTelemetry adapter.
 - Production agent session/memory defaults, bounded previous history (24 turns), fluent configuration, typed observers and store/Telegram conveniences.
+- State-aware tool availability, checked during discovery, scheduling and execution; opt-in strict model decisions and bounded durable format-repair retries.
+- OpenAI reasoning-effort configuration and native tool-call history; readable critic proposals with usage accounting for rejected model responses.
+- Bounded stage, worker and provider diagnostics with credential masking and structured failure metadata.
 
 - Pipeline, event, log and schedule builders; idempotent creation, stage append, cancellation, approval resume and cron/interval/one-shot schedules.
 - HTTP and RabbitMQ workers with execution leases, heartbeat, graceful shutdown, cooperative cancellation, publisher confirms and context patches.

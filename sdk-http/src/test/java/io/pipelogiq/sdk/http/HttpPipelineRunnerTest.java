@@ -20,6 +20,8 @@ import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 
 class HttpPipelineRunnerTest {
+  private static final String PRIVATE = "secret-api-key customer@example.invalid private-response-body";
+
   @Test
   void resultIsAcceptedBeforeAckAndProtocolHasSessionHeaders() throws Exception {
     try (Fixture server = new Fixture();
@@ -86,7 +88,8 @@ class HttpPipelineRunnerTest {
 
   @Test
   void transientResultOutageRetriesSameResultAndDoesNotRepeatHandler() throws Exception {
-    try (Fixture server = new Fixture();
+    try (Diagnostics diagnostics = new Diagnostics();
+        Fixture server = new Fixture();
         HttpPipelineRunner worker = server.worker()) {
       server.resultFailures.set(1);
       AtomicInteger calls = new AtomicInteger();
@@ -105,6 +108,67 @@ class HttpPipelineRunnerTest {
       assertEquals(2, server.results.size());
       assertEquals(server.results.get(0), server.results.get(1));
       assertFalse(server.acks.get(0).path("requeue").asBoolean());
+      var failure = diagnostics.event("worker.result.failed");
+      assertEquals("RESULT_REPORT_ERROR", failure.path("errorCode").asText());
+      assertEquals(503, failure.path("httpStatus").asInt());
+      assertEquals("exec-4", failure.path("executionId").asText());
+      assertEquals(4, failure.path("stageId").asLong());
+      assertEquals(server.results.get(0).path("traceId"), failure.path("traceId"));
+      assertEquals(server.results.get(0).path("spanId"), failure.path("spanId"));
+      assertFalse(diagnostics.entries.toString().contains(PRIVATE));
+    }
+  }
+
+  @Test
+  void acquireFailureIncludesIncomingTraceAndDoesNotExecuteHandler() throws Exception {
+    try (Diagnostics diagnostics = new Diagnostics();
+        Fixture server = new Fixture();
+        HttpPipelineRunner worker = server.worker()) {
+      server.acquireStatus = 503;
+      AtomicInteger calls = new AtomicInteger();
+      worker.register("work", Void.class, () -> (input, context) -> {
+        calls.incrementAndGet();
+        return StageResult.success("unused");
+      });
+      var job = job(44, "work", 0);
+      ((ObjectNode) job.path("payload")).put("traceparent",
+          "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01");
+      server.jobs.add(job);
+      worker.start();
+      await(() -> server.acks.size() == 1);
+      assertEquals(0, calls.get());
+      assertTrue(server.acks.get(0).path("requeue").asBoolean());
+      var failure = diagnostics.event("worker.lease.acquire.failed");
+      assertEquals(503, failure.path("httpStatus").asInt());
+      assertEquals(1, failure.path("pipelineId").asLong());
+      assertEquals(44, failure.path("stageId").asLong());
+      assertEquals("exec-44", failure.path("executionId").asText());
+      assertEquals("0123456789abcdef0123456789abcdef", failure.path("traceId").asText());
+      assertFalse(failure.path("stackFrames").isEmpty());
+      assertFalse(diagnostics.entries.toString().contains(PRIVATE));
+    }
+  }
+
+  @Test
+  void acknowledgementFailureRetainsCompletedStageTraceWithoutRepeatingHandler() throws Exception {
+    try (Diagnostics diagnostics = new Diagnostics();
+        Fixture server = new Fixture();
+        HttpPipelineRunner worker = server.worker()) {
+      server.ackStatus = 503;
+      AtomicInteger calls = new AtomicInteger();
+      worker.register("work", Void.class, () -> (input, context) -> {
+        calls.incrementAndGet();
+        return StageResult.success("done");
+      });
+      server.jobs.add(job(45, "work", 0));
+      worker.start();
+      await(() -> diagnostics.hasEvent("worker.ack.failed"));
+      var failure = diagnostics.event("worker.ack.failed");
+      assertEquals(1, calls.get());
+      assertEquals(503, failure.path("httpStatus").asInt());
+      assertEquals("exec-45", failure.path("executionId").asText());
+      assertEquals(server.results.get(0).path("traceId"), failure.path("traceId"));
+      assertFalse(diagnostics.entries.toString().contains(PRIVATE));
     }
   }
 
@@ -124,7 +188,8 @@ class HttpPipelineRunnerTest {
 
   @Test
   void lostLeaseCancelsHandlerAndSuppressesLateResult() throws Exception {
-    try (Fixture server = new Fixture();
+    try (Diagnostics diagnostics = new Diagnostics();
+        Fixture server = new Fixture();
         HttpPipelineRunner worker = server.worker()) {
       server.renewAllowed = false;
       AtomicBoolean cancelled = new AtomicBoolean();
@@ -151,6 +216,10 @@ class HttpPipelineRunnerTest {
       assertTrue(server.renewals.get() > 0);
       assertTrue(server.results.isEmpty());
       assertFalse(server.acks.get(0).path("requeue").asBoolean());
+      var lost = diagnostics.event("worker.lease.lost");
+      assertEquals("LEASE_NOT_RENEWED", lost.path("errorCode").asText());
+      assertEquals("exec-6", lost.path("executionId").asText());
+      assertEquals(32, lost.path("traceId").asText().length());
     }
   }
 
@@ -392,7 +461,7 @@ class HttpPipelineRunnerTest {
         rejectHeartbeat = new AtomicBoolean();
     final AtomicReference<JsonNode> bootstrap = new AtomicReference<>();
     volatile boolean acquireAllowed = true, renewAllowed = true, slowIdleQueue;
-    volatile int resultStatus = 200, bootstrapStatus = 200;
+    volatile int resultStatus = 200, bootstrapStatus = 200, acquireStatus = 200, ackStatus = 200;
 
     Fixture() throws IOException {
       server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -449,7 +518,8 @@ class HttpPipelineRunnerTest {
             ObjectNode job = jobs.poll(30, TimeUnit.MILLISECONDS);
             send(request, job == null ? 204 : 200, job);
           }
-        } else if (path.endsWith("/lease/acquire")) send(request, 200, lease(acquireAllowed));
+        } else if (path.endsWith("/lease/acquire")) send(request, acquireStatus,
+            lease(acquireAllowed).put("private", PRIVATE));
         else if (path.endsWith("/lease/renew")) {
           renewals.incrementAndGet();
           send(request, 200, lease(renewAllowed));
@@ -459,11 +529,11 @@ class HttpPipelineRunnerTest {
           send(
               request,
               resultFailures.getAndUpdate(v -> Math.max(0, v - 1)) > 0 ? 503 : resultStatus,
-              Json.object().put("accepted", true));
+              Json.object().put("accepted", true).put("private", PRIVATE));
         } else if (path.equals("/jobs/ack")) {
           acks.add(body);
           events.add("ack");
-          send(request, 200, Json.object());
+          send(request, ackStatus, Json.object().put("private", PRIVATE));
         } else if (path.equals("/workers/heartbeat")) {
           heartbeats.incrementAndGet();
           send(request, rejectHeartbeat.compareAndSet(true, false) ? 401 : 200, Json.object());
@@ -498,5 +568,17 @@ class HttpPipelineRunnerTest {
       server.stop(0);
       executor.shutdownNow();
     }
+  }
+
+  private static final class Diagnostics extends java.util.logging.Handler implements AutoCloseable {
+    final List<JsonNode> entries = new CopyOnWriteArrayList<>();
+    final java.util.logging.Logger logger = java.util.logging.Logger.getLogger("io.pipelogiq.sdk.diagnostics");
+    Diagnostics() { logger.addHandler(this); }
+    public void publish(java.util.logging.LogRecord record) { entries.add(Json.parse(record.getMessage())); }
+    public void flush() {}
+    public void close() { logger.removeHandler(this); }
+    boolean hasEvent(String name) { return entries.stream().anyMatch(e -> name.equals(e.path("event").asText())); }
+    JsonNode event(String name) { return entries.stream().filter(e -> name.equals(e.path("event").asText()))
+        .findFirst().orElseThrow(() -> new AssertionError("Missing diagnostic " + name)); }
   }
 }

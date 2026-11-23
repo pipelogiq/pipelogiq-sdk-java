@@ -34,7 +34,7 @@ class AgentTestHarnessTest {
         AgentTestHarness.create(options -> options.maxSessionHistoryTurns = 3).withPlanner(planner);
     for (int run = 0; run < 10; run++)
       assertTrue(harness.run("message-" + run, "shared").isSuccess());
-    assertTrue(histories.get(0).isEmpty());
+    assertEquals(List.of("message-0"), histories.get(0).stream().map(ConversationTurn::content).toList());
     assertEquals("message-1", histories.get(1).get(histories.get(1).size() - 1).content());
     assertEquals(4, histories.get(9).size());
     assertTrue(histories.get(9).stream().noneMatch(turn -> "message-0".equals(turn.content())));

@@ -122,14 +122,18 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
                   () -> heartbeat(captured), interval, interval, TimeUnit.MILLISECONDS);
           runTransport(session);
         } catch (ConfigurationException ex) {
+          StageDiagnostics.transport(null, null, "worker.configuration.failed", "CONFIGURATION_ERROR", ex);
           throw ex;
         } catch (ApiException ex) {
+          StageDiagnostics.transport(null, null,
+              session == null ? "worker.bootstrap.failed" : "worker.transport.failed",
+              "CONTROL_PLANE_ERROR", ex);
           if (ex.statusCode() == 400 || ex.statusCode() == 401 || ex.statusCode() == 403)
             throw new ConfigurationException(
                 "Worker bootstrap rejected; check credentials and configuration.", ex);
-          safeLog("Worker control-plane request failed; reconnecting.", ex);
         } catch (Exception ex) {
-          if (!stopping) safeLog("Worker transport failed; reconnecting.", ex);
+          if (!stopping)
+            StageDiagnostics.transport(null, null, "worker.transport.failed", "TRANSPORT_ERROR", ex);
         } finally {
           if (session != null) {
             if (stopping) awaitDrain(options.drainGracePeriod());
@@ -219,7 +223,7 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
 
   protected final void deliver(Session session, JsonNode payload, Disposition disposition) {
     if (!intakeActive(session)) {
-      acknowledge(disposition, true);
+      acknowledge(disposition, true, payload, null);
       return;
     }
     inFlight.incrementAndGet();
@@ -237,13 +241,15 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
           });
     } catch (RejectedExecutionException ex) {
       inFlight.decrementAndGet();
-      acknowledge(disposition, true);
+      StageDiagnostics.transport(null, payload, "worker.dispatch.rejected", "DISPATCH_REJECTED", ex);
+      acknowledge(disposition, true, payload, null);
     }
   }
 
   private void process(Session session, JsonNode raw, Disposition delivery) {
+    StageContext context = null;
     if (!session.valid.get()) {
-      acknowledge(delivery, true);
+      acknowledge(delivery, true, raw, context);
       return;
     }
     if (raw != null && raw.isObject()) raw = StageContext.normalizeDispatch(raw);
@@ -254,18 +260,19 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
         || raw.path("stageHandlerName").asText("").isBlank()
         || (legacy && !acceptsLegacyDelivery())) {
       failed.incrementAndGet();
+      StageDiagnostics.transport(null, raw, "worker.stage_payload.invalid", "INVALID_STAGE_PAYLOAD", null);
       event(session, "WARN", "worker.stage_payload_invalid", "Received malformed stage payload.");
-      acknowledge(delivery, false);
+      acknowledge(delivery, false, raw, context);
       return;
     }
     ObjectNode stage = ((ObjectNode) raw).deepCopy();
     Lease lease = null;
-    StageContext context = null;
     ScheduledFuture<?> renewal = null;
+    String phase = legacy ? "legacy.dispatch" : "lease.acquire";
     try {
       if (legacy) {
         if (legacyAlreadyTerminal(stage)) {
-          acknowledge(delivery, false);
+          acknowledge(delivery, false, raw, context);
           processed.incrementAndGet();
           return;
         }
@@ -279,7 +286,7 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
                 leaseBody(session, stage),
                 options.apiTimeout());
         if (!acquired.path("acquired").asBoolean()) {
-          acknowledge(delivery, false);
+          acknowledge(delivery, false, raw, context);
           processed.incrementAndGet();
           return;
         }
@@ -287,6 +294,7 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
         if (acquired.path("attempt").asInt() > 0) stage.set("attempt", acquired.get("attempt"));
       }
       context = new StageContext(stage);
+      phase = "stage.dispatch";
       executing.add(context);
       StageContext captured = context;
       Lease held = lease;
@@ -302,12 +310,15 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
       try {
         while (result == null) {
           if (!session.valid.get() || held.lost.get() || !Instant.now().isBefore(held.expires)) {
+            StageDiagnostics.transport(context, stage, "worker.execution.fenced",
+                !session.valid.get() ? "SESSION_INVALID" : "LEASE_LOST", null);
             context.cancel();
             handler.cancel(true);
-            acknowledge(delivery, !held.lost.get() && !session.valid.get());
+            acknowledge(delivery, !held.lost.get() && !session.valid.get(), raw, context);
             return;
           }
           if (!Instant.now().isBefore(executionDeadline)) {
+            StageDiagnostics.transport(context, stage, "worker.execution.timeout", "TIMEOUT", null);
             context.cancel();
             handler.cancel(true);
             result =
@@ -318,7 +329,7 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
           }
           if (context.isCancelled()) {
             handler.cancel(true);
-            acknowledge(delivery, !held.lost.get());
+            acknowledge(delivery, !held.lost.get(), raw, context);
             return;
           }
           try {
@@ -329,12 +340,13 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
         }
       } catch (ExecutionException ex) {
         if (ex.getCause() instanceof CancellationException) {
-          acknowledge(delivery, !held.lost.get());
+          acknowledge(delivery, !held.lost.get(), raw, context);
           return;
         }
         throw ex;
       }
       Instant reportDeadline = legacy ? Instant.now().plusSeconds(10) : held.expires;
+      phase = "result.publish";
       boolean accepted = false;
       while (session.valid.get() && !held.lost.get() && Instant.now().isBefore(reportDeadline)) {
         try {
@@ -344,14 +356,17 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
                   session,
                   result,
                   remaining.compareTo(options.apiTimeout()) < 0 ? remaining : options.apiTimeout());
-          acknowledge(delivery, false);
+          if (!accepted)
+            StageDiagnostics.transport(context, stage, "worker.result.rejected", "RESULT_NOT_ACCEPTED", null);
+          acknowledge(delivery, false, raw, context);
           if (accepted && result.path("isSuccess").asBoolean()) processed.incrementAndGet();
           else failed.incrementAndGet();
           return;
         } catch (ApiException ex) {
+          StageDiagnostics.transport(context, stage, "worker.result.failed", "RESULT_REPORT_ERROR", ex);
           if (ex.statusCode() == 401) {
             invalidate(session);
-            acknowledge(delivery, true);
+            acknowledge(delivery, true, raw, context);
             return;
           }
           if (ex.statusCode() == 400
@@ -360,17 +375,20 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
               || ex.statusCode() == 409
               || ex.statusCode() == 410) {
             failed.incrementAndGet();
-            acknowledge(delivery, false);
+            acknowledge(delivery, false, raw, context);
             return;
           }
           waitReportRetry(reportDeadline);
         } catch (Exception ex) {
+          StageDiagnostics.transport(context, stage, "worker.result.failed", "RESULT_REPORT_ERROR", ex);
           waitReportRetry(reportDeadline);
         }
       }
       failed.incrementAndGet();
-      acknowledge(delivery, !held.lost.get());
+      StageDiagnostics.transport(context, stage, "worker.result.unreported", "RESULT_REPORT_EXHAUSTED", null);
+      acknowledge(delivery, !held.lost.get(), raw, context);
     } catch (ApiException ex) {
+      StageDiagnostics.transport(context, stage, "worker." + phase + ".failed", "DELIVERY_ERROR", ex);
       if (ex.statusCode() == 401) invalidate(session);
       boolean permanent =
           ex.statusCode() == 400
@@ -378,11 +396,11 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
               || ex.statusCode() == 404
               || ex.statusCode() == 410;
       failed.incrementAndGet();
-      acknowledge(delivery, !permanent);
+      acknowledge(delivery, !permanent, raw, context);
     } catch (Exception ex) {
       failed.incrementAndGet();
-      safeLog("Stage delivery failed.", ex);
-      acknowledge(delivery, true);
+      StageDiagnostics.transport(context, stage, "worker." + phase + ".failed", "DELIVERY_ERROR", ex);
+      acknowledge(delivery, true, raw, context);
     } finally {
       if (renewal != null) renewal.cancel(true);
       if (context != null) executing.remove(context);
@@ -412,6 +430,7 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
     }
     Instant now = Instant.now();
     if (!now.isBefore(lease.expires)) {
+      StageDiagnostics.transport(context, stage, "worker.lease.expired", "LEASE_EXPIRED", null);
       lease.lost.set(true);
       context.cancel();
       return;
@@ -426,6 +445,7 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
               leaseBody(session, stage),
               remaining.compareTo(options.apiTimeout()) < 0 ? remaining : options.apiTimeout());
       if (!response.path("acquired").asBoolean()) {
+        StageDiagnostics.transport(context, stage, "worker.lease.lost", "LEASE_NOT_RENEWED", null);
         lease.lost.set(true);
         context.cancel();
         return;
@@ -433,12 +453,14 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
       lease.expires = expiry(response);
       lease.scheduleRenew();
     } catch (ApiException ex) {
+      StageDiagnostics.transport(context, stage, "worker.lease.renew.failed", "LEASE_RENEW_ERROR", ex);
       if (ex.statusCode() == 401) {
         invalidate(session);
         lease.lost.set(true);
         context.cancel();
       } else lease.nextRenew = Instant.now().plusMillis(250);
     } catch (RuntimeException ex) {
+      StageDiagnostics.transport(context, stage, "worker.lease.renew.failed", "LEASE_RENEW_ERROR", ex);
       lease.nextRenew = Instant.now().plusMillis(250);
     }
   }
@@ -498,8 +520,10 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
       sessionRequest(session, "/workers/heartbeat", body, options.apiTimeout());
       if (session.ready.get() && session.valid.get() && !stopping) ready.complete(null);
     } catch (ApiException ex) {
+      StageDiagnostics.transport(null, null, "worker.heartbeat.failed", "HEARTBEAT_ERROR", ex);
       if (ex.statusCode() == 401) invalidate(session);
-    } catch (RuntimeException ignored) {
+    } catch (RuntimeException ex) {
+      StageDiagnostics.transport(null, null, "worker.heartbeat.failed", "HEARTBEAT_ERROR", ex);
       /* a transient heartbeat outage does not stop processing */
     }
   }
@@ -556,7 +580,8 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
               .put("workerId", session.workerId)
               .put("reason", stopping ? "worker stopping" : "session reconnecting"),
           Duration.ofSeconds(3));
-    } catch (RuntimeException ignored) {
+    } catch (RuntimeException ex) {
+      StageDiagnostics.transport(null, null, "worker.shutdown.failed", "SHUTDOWN_NOTIFICATION_ERROR", ex);
     }
   }
 
@@ -580,16 +605,13 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
     }
   }
 
-  private void acknowledge(Disposition disposition, boolean requeue) {
+  private void acknowledge(
+      Disposition disposition, boolean requeue, JsonNode dispatch, StageContext context) {
     try {
       disposition.complete(requeue);
     } catch (Exception ex) {
-      safeLog("Delivery acknowledgement failed; broker/gateway recovery owns redelivery.", ex);
+      StageDiagnostics.transport(context, dispatch, "worker.ack.failed", "ACKNOWLEDGEMENT_ERROR", ex);
     }
-  }
-
-  private void safeLog(String message, Throwable ex) {
-    logger.log(System.Logger.Level.WARNING, message + " [" + ex.getClass().getSimpleName() + "]");
   }
 
   private void awaitDrain(Duration grace) {

@@ -46,10 +46,10 @@ class AgentConvenienceTest {
         List.of("My name is Jane", "Hello Jane", "What is my name?"),
         planner.requests.get(0).history().stream().map(ConversationTurn::content).toList());
     runtime.think(context("Who am I?", "two"));
-    assertTrue(planner.requests.get(1).history().isEmpty());
+    assertEquals(List.of("Who am I?"), planner.requests.get(1).history().stream().map(ConversationTurn::content).toList());
     runtime.sessions().clear("one");
     runtime.think(context("Who am I now?", "one"));
-    assertTrue(planner.requests.get(2).history().isEmpty());
+    assertEquals(List.of("Who am I now?"), planner.requests.get(2).history().stream().map(ConversationTurn::content).toList());
   }
 
   @Test

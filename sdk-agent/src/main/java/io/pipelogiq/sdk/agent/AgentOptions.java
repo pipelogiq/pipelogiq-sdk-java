@@ -15,6 +15,12 @@ public final class AgentOptions {
       showStepNumber = true,
       showToolName = true;
 
+  /** Require explicit decision envelopes in Think; native provider tool calls remain supported. */
+  public boolean strictThinkProtocol = false;
+
+  /** Total durable format-repair attempts per run. Zero retains the original fail-fast behavior. */
+  public int maxResponseFormatRetries = 0;
+
   /** Previous conversation turns loaded for a new run; excludes the new user message. */
   public int maxSessionHistoryTurns = 24;
 
@@ -37,6 +43,12 @@ public final class AgentOptions {
   public Duration requestTimeout = Duration.ofMinutes(5), toolTimeout = Duration.ofSeconds(100);
   public Provider provider = Provider.ANTHROPIC;
   public String model = "claude-opus-4-6", apiKey, apiBaseUrl;
+
+  /**
+   * Optional OpenAI Chat Completions reasoning_effort. Null/blank preserves provider defaults.
+   * Currently documented values: none, minimal, low, medium, high, xhigh, max; support is model-specific.
+   */
+  public String openaiReasoningEffort;
   public Map<Provider, Connection> providers = new EnumMap<>(Provider.class);
   public Map<Step, Route> routes = new EnumMap<>(Step.class);
   public CriticMode criticMode = CriticMode.OFF;
@@ -71,10 +83,15 @@ public final class AgentOptions {
   }
 
   public AgentOptions validate() {
+    // Validate syntax without freezing the provider's extensible, model-dependent value set.
+    if (openaiReasoningEffort != null && !openaiReasoningEffort.isBlank()
+        && !openaiReasoningEffort.trim().matches("[a-z][a-z0-9_-]{0,31}"))
+      throw new IllegalArgumentException("openaiReasoningEffort must be a short lowercase identifier");
     if (maxThinkSteps < 1
         || maxSessionHistoryTurns < 1
         || maxConsecutiveToolFailures < 1
         || maxCriticRejections < 0
+        || maxResponseFormatRetries < 0
         || maxOutputTokens < 1) throw new IllegalArgumentException("Invalid agent limit");
     if (requestTimeout.isNegative()
         || requestTimeout.isZero()

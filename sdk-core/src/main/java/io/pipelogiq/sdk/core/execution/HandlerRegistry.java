@@ -180,45 +180,52 @@ public final class HandlerRegistry {
     synchronized (this) {
       registration = handlers.get(dispatch.path("stageHandlerName").asText());
     }
-    if (registration == null)
-      return StageResult.invalidState("Stage handler is not registered.").toJson(context);
+    long started = System.nanoTime();
     try (TraceContext.Scope scope = context.startTrace()) {
+      StageDiagnostics.started(context);
       try {
-        ObjectNode result = invoke(registration, dispatch, context).toJson(context);
+        ObjectNode result =
+            (registration == null
+                    ? StageResult.invalidState("Stage handler is not registered.")
+                    : invoke(registration, dispatch, context))
+                .toJson(context);
         if (!result.path("isSuccess").asBoolean())
           scope.recordFailure(result.path("errorCode").asText("STAGE_FAILED"));
+        StageDiagnostics.finished(context, result, null, started);
         return result;
       } catch (Exception ex) {
         scope.recordError(ex);
         throw ex;
       }
     } catch (CancellationException ex) {
+      StageDiagnostics.cancelled(context, ex, started);
       throw ex;
     } catch (InterruptedException ex) {
+      StageDiagnostics.cancelled(context, ex, started);
       Thread.currentThread().interrupt();
       throw new CancellationException("Stage execution interrupted.");
     } catch (MissingContextDataException ex) {
-      return exceptionResult(StageResult.missingRequiredData(ex.getMessage()), context);
+      return exceptionResult(StageResult.missingRequiredData(ex.getMessage()), context, ex, started);
     } catch (InvalidContextDataException ex) {
-      return exceptionResult(StageResult.validationError(ex.getMessage()), context);
+      return exceptionResult(StageResult.validationError(ex.getMessage()), context, ex, started);
     } catch (TimeoutException | HttpTimeoutException ex) {
-      return exceptionResult(StageResult.timeout("Upstream operation timed out."), context);
+      return exceptionResult(StageResult.timeout("Upstream operation timed out."), context, ex, started);
     } catch (IOException ex) {
       return exceptionResult(
-          StageResult.transportUnavailable("Upstream transport became unavailable."), context);
+          StageResult.transportUnavailable("Upstream transport became unavailable."), context, ex, started);
     } catch (Exception ex) {
-      context.logError(
-          "Stage execution failed [exceptionType=" + ex.getClass().getSimpleName() + "]");
       return exceptionResult(
           StageResult.terminalError(
               "Stage handler failed with an unclassified exception.", "UNHANDLED_EXCEPTION"),
-          context);
+          context, ex, started);
     }
   }
 
-  private ObjectNode exceptionResult(StageResult result, StageContext context) {
+  private ObjectNode exceptionResult(
+      StageResult result, StageContext context, Throwable error, long started) {
     ObjectNode wire = result.toJson(context);
     wire.putArray("contextItems");
+    StageDiagnostics.finished(context, wire, error, started);
     return wire;
   }
 

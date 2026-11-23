@@ -22,6 +22,8 @@ public final class AgentConstants {
   public static final String ATTACHMENTS = "agent:attachments";
   public static final String RUN_OVERRIDES = "agent:runOverrides";
   public static final String CONVERSATION_HISTORY = "agent:conversationHistory";
+  public static final String RESPONSE_FORMAT_RETRY_COUNT = "agent:responseFormatRetryCount";
+  public static final String RESPONSE_FORMAT_ERROR = "agent:responseFormatError";
   public static final String THINK_STEP_COUNT = "agent:thinkStepCount";
   public static final String CRITIC_MODE = "agent:criticMode";
   public static final String PENDING_PROPOSAL = "agent:pendingProposal";

@@ -142,7 +142,7 @@ class HandlerRegistryTest {
   }
 
   @Test
-  void exceptionsAreClassifiedWithoutLeakingMessagesOrPartialContext() {
+  void exceptionsAreClassifiedWithSanitizedMessagesAndWithoutPartialContext() {
     var registry =
         new HandlerRegistry()
             .register(
@@ -163,12 +163,13 @@ class HandlerRegistryTest {
         Void.class,
         () ->
             (input, ctx) -> {
-              throw new IllegalArgumentException("secret");
+              throw new IllegalArgumentException("Invalid setting: password=secret");
             });
     result = registry.execute(dispatch(null));
     assertEquals("UNHANDLED_EXCEPTION", result.path("errorCode").asText());
     assertFalse(result.path("retryable").asBoolean());
     assertFalse(result.toString().contains("secret"));
+    assertTrue(result.path("logs").toString().contains("Invalid setting: password=[REDACTED]"));
   }
 
   @Test

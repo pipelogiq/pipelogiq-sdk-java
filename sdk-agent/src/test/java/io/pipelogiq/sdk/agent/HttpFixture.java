@@ -11,7 +11,9 @@ import java.util.function.Function;
 final class HttpFixture implements AutoCloseable {
   record Request(String path, Map<String, List<String>> headers, String raw, JsonNode body) {}
 
-  record Response(int status, String body) {}
+  record Response(int status, String body, Map<String, String> headers) {
+    Response(int status, String body) { this(status, body, Map.of()); }
+  }
 
   final HttpServer server;
   final List<Request> requests = new CopyOnWriteArrayList<>();
@@ -38,6 +40,7 @@ final class HttpFixture implements AutoCloseable {
           Response response = this.respond.apply(request);
           byte[] bytes = response.body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
           exchange.getResponseHeaders().set("Content-Type", "application/json");
+          response.headers.forEach((name, value) -> exchange.getResponseHeaders().set(name, value));
           exchange.sendResponseHeaders(response.status, bytes.length);
           exchange.getResponseBody().write(bytes);
           exchange.close();

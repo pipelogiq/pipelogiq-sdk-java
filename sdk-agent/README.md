@@ -14,11 +14,13 @@ Prefer `AgentRuntime.builder()` with `.react()`, `.provider(...)`, `.tool(...)`,
 | `requireConfirmationForMutations` | `false`; `.confirmationRequired()` enables explicit mutation approval |
 | `provider`, `model` | Anthropic / `claude-opus-4-6` in this source version; configure an available provider/model explicitly |
 | `apiKey`, `apiBaseUrl`, `providers` | Worker-owned provider credentials/endpoints |
+| `openaiReasoningEffort` | Unset; optional OpenAI-only `reasoning_effort` request value |
 | `routes` | Optional per-step provider/model routing |
 | `requestTimeout`, `toolTimeout` | Five minutes / 100 seconds |
 | `maxThinkSteps`, `maxConsecutiveToolFailures` | 20 / 3 |
 | `maxSessionHistoryTurns` | 24 preceding history entries loaded for a new ReAct run |
-| `maxOutputTokens` | 4096 |
+| `maxOutputTokens` | 4096; OpenAI `max_completion_tokens`, Anthropic `max_tokens` |
+| `strictThinkProtocol`, `maxResponseFormatRetries` | `false`, 0; opt-in strict decision validation and bounded durable repair |
 | `maxInputTokensPerRun`, `maxCostUsdPerRun` | Unset; optional per-pipeline budgets |
 | `criticMode`, `criticFailOpen`, `maxCriticRejections` | `OFF`, `true`, 2 |
 | `enablePromptCaching`, `progressEnabled` | Both `true` |
@@ -36,6 +38,14 @@ Confirmation needs all three pieces: `.confirmationRequired()`, a working `Notif
 Resume a waiting stage with typed `client.stages().approve(stageId)` or `.reject(stageId, reason)`, or the lower-level `PipelogiqApiClient.resumeStage`. Rejection requires a reason. Approved mutations use the stored original tool names/parameters; approval does not ask the planner to generate different actions. The server validates whether the current stage can resume.
 
 The final response is always retained in `agent:finalResponse`, including when no outbound channel is configured or final delivery fails. The API is therefore a result-retrieval path independent of notification delivery. Approval notifications and final-response notifications have different failure consequences.
+
+## Tool availability and decision recovery
+
+Use `runtime.toolAvailability((tool, context) -> ...)` or the same builder method to expose only tools applicable to the current workflow state. The callback must be side-effect-free: it runs when building planner requests and again before scheduling/executing a proposed tool. Default behavior keeps every registered tool available. `ToolPolicy` remains a separate execution check with the actual validated parameters; discovery never invokes it with placeholder parameters. A stale unavailable proposal is rejected and fed back to Think without executing it.
+
+Set `options.strictThinkProtocol = true` and `options.maxResponseFormatRetries = 2` to reject malformed decisions and schedule at most two repair attempts per run. Repair feedback contains the required protocol, never the raw rejected output. Repairs also consume the normal think-step and usage budgets; exhaustion produces `LLM_RESPONSE_FORMAT_ERROR`. No unknown action is silently mapped to a supported action. Defaults retain legacy answer-only formats and fail-fast handling. OpenAI strict Think uses JSON mode plus local shape validation; this is not a provider-enforced JSON Schema contract.
+
+Current user instructions are inserted once before tool results and feedback. Complete OpenAI tool-call/result pairs use native assistant/tool messages with matching IDs; legacy complete pairs receive stable IDs, while orphaned or unexecuted history stays textual. Critic and repair feedback remain after the actions/results they address. Optional provider IDs live inside the existing opaque `rawDecisionJson` field, without changing shared `ToolCall` or `ConversationTurn` storage shapes.
 
 ## HTTP tools and OpenAPI
 
@@ -95,6 +105,8 @@ options.providers.put(Provider.OPENAI,
 options.routes.put(Step.THINK, new Route(Provider.OPENAI, System.getenv("THINK_MODEL")));
 ```
 
+`options.openaiReasoningEffort` sends an explicitly configured nonblank value only when the resolved route is OpenAI. Null/blank leaves the provider default unchanged. The documented values are `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; accepted values depend on the selected model. Validation checks a short lowercase identifier rather than freezing a provider/model capability matrix. This option applies to all OpenAI steps for that runtime, including critic; separate runtimes can configure different efforts. The SDK does not select a model or effort implicitly. Check the [OpenAI Chat Completions reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) for current compatibility.
+
 `RunOverrides` carries run-safe mode/routing hints, not API keys or arbitrary provider connection ownership. Configure all requested provider connections on the worker. A custom `Planner` can integrate another service through the agent interface; no universal provider gateway is configured implicitly.
 
 Anthropic handles images and documents, OpenAI images, and Ollama images. Audio requires transcription before model submission; Telegram exposes a transcription hook. Unsupported attachment categories are rejected before an HTTP request. Stateless think requests include current attachments each time. Supported request serialization does not establish a particular model's real vision quality or account permissions.
@@ -103,7 +115,7 @@ Anthropic handles images and documents, OpenAI images, and Ollama images. Audio 
 
 Critic modes are `OFF`, `FINAL`, `MUTATING` and `EVERY_STEP`. Rejection feeds back into the thinker and is bounded by `maxCriticRejections`. `criticFailOpen=true` matches the .NET compatibility default; set it to `false` when critic failure must block an unaccepted proposal. Choose the critic route/connection and rubric on the worker.
 
-Usage counts input/output/cache-write/cache-read separately, aggregates by model and persists `agent:session:usageSummary`. Structured stage output contains raw output, LLM operation, call usage and cumulative session usage. Despite the historical context-key spelling, budgets are per pipeline run, not a permanent session spending account.
+Usage counts input/output/cache-write/cache-read separately (including rejected Think/critic completions when the provider supplied usage), aggregates by model and persists `agent:session:usageSummary`. Structured stage output contains raw output, LLM operation, call usage and cumulative session usage. Despite the historical context-key spelling, budgets are per pipeline run, not a permanent session spending account.
 
 Prices are estimates from the compatibility table, not automatically refreshed provider billing. Override `prices` with worker-owned `AgentOptions.Price` values per million tokens when needed. Unknown model estimates use the documented compatibility fallback; inspect the [parity inventory](../docs/parity.md#agent-public-capabilities) for the exact rule. Anthropic uncached and cached input are separate contributions.
 

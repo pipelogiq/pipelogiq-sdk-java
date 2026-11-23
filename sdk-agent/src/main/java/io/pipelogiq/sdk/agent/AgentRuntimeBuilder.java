@@ -16,6 +16,7 @@ public final class AgentRuntimeBuilder {
   private AgentMemoryStore memory;
   private NotificationRouter notifications;
   private ToolPolicy policy;
+  private ToolAvailability toolAvailability;
   private Critic critic;
   private LifecycleObserver observer;
 
@@ -93,6 +94,12 @@ public final class AgentRuntimeBuilder {
     return this;
   }
 
+  /** Filters tools using current stage state, independently of parameter-aware execution policy. */
+  public AgentRuntimeBuilder toolAvailability(ToolAvailability value) {
+    toolAvailability = Objects.requireNonNull(value);
+    return this;
+  }
+
   public AgentRuntimeBuilder critic(Critic value) {
     critic = Objects.requireNonNull(value);
     return this;
@@ -115,6 +122,7 @@ public final class AgentRuntimeBuilder {
     if (memory != null) runtime.memory(memory);
     if (notifications != null) runtime.notifications(notifications);
     if (policy != null) runtime.policy(policy);
+    if (toolAvailability != null) runtime.toolAvailability(toolAvailability);
     if (critic != null) runtime.critic(critic);
     if (observer != null) runtime.observer(observer);
     return runtime;

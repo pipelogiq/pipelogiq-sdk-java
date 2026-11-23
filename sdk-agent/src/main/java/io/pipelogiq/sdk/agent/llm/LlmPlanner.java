@@ -1,11 +1,13 @@
 package io.pipelogiq.sdk.agent.llm;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.node.*;
 import io.pipelogiq.sdk.agent.*;
 import io.pipelogiq.sdk.agent.model.*;
 import io.pipelogiq.sdk.agent.tools.*;
 import io.pipelogiq.sdk.core.Json;
+import io.pipelogiq.sdk.core.diagnostics.DiagnosticSanitizer;
 import java.math.*;
 import java.net.URI;
 import java.net.http.*;
@@ -27,7 +29,9 @@ public final class LlmPlanner implements Planner, Critic {
     this.http = http;
   }
 
-  private record Completion(String text, List<ToolCall> calls, Usage usage) {}
+  private record Completion(String text, List<ToolCall> calls, Usage usage, Map<String, Object> metadata, List<String> secrets, List<String> callIds) {}
+
+  private static final List<String> ACTIONS = List.of("call_tool", "need_confirmation", "done");
 
   private record Invocation(Provider provider, String model, String key, String base) {}
 
@@ -68,28 +72,55 @@ public final class LlmPlanner implements Planner, Critic {
                     : ""),
             null);
     if (!response.calls.isEmpty()) {
+      if (options.strictThinkProtocol && response.calls.size() != 1)
+        throw formatError(new IllegalArgumentException("Multiple tool calls in a single Think response"),
+            response.metadata, null, response.secrets, response.usage);
       ToolCall call = response.calls.get(0);
-      return new Decision(
-          "call_tool", call, List.of(), null, null, Json.write(call), response.usage);
+      ObjectNode raw = (ObjectNode) Json.value(call);
+      raw.put("action", "call_tool");
+      if (!response.callIds.isEmpty() && response.callIds.get(0) != null)
+        raw.put("toolCallId", response.callIds.get(0));
+      return new Decision("call_tool", call, List.of(), null, null, raw.toString(), response.usage);
     }
-    JsonNode root = jsonObject(response.text);
+    JsonNode root;
+    try {
+      root = options.strictThinkProtocol ? Json.MAPPER.readTree(response.text) : jsonObject(response.text);
+    } catch (JsonProcessingException invalid) {
+      throw formatError(new IllegalArgumentException("Malformed model decision JSON", invalid),
+          response.metadata, null, response.secrets, response.usage);
+    }
+    if (options.strictThinkProtocol && (root == null || !root.isObject()))
+      throw formatError(new IllegalArgumentException("Strict model decision must be a JSON object"),
+          response.metadata, root, response.secrets, response.usage);
     if (root == null)
       return new Decision("done", null, List.of(), null, response.text, null, response.usage);
-    String action = root.path("action").asText("done");
-    ToolCall call = "call_tool".equals(action) ? toolCall(root) : null;
-    var mutations = new ArrayList<ToolCall>();
-    root.path("mutations").forEach(n -> mutations.add(toolCall(n)));
-    root.path("mutationsToConfirm").forEach(n -> mutations.add(toolCall(n)));
-    if (!Set.of("call_tool", "need_confirmation", "done").contains(action))
-      throw new IllegalArgumentException("Unknown model decision: " + action);
-    return new Decision(
-        action,
-        call,
-        mutations,
-        root.path("reasoning").asText(null),
-        root.path("answer").asText(root.path("finalAnswer").asText(null)),
-        root.toString(),
-        response.usage);
+    try {
+      if (options.strictThinkProtocol && !root.has("action"))
+        throw new IllegalArgumentException("Model decision is missing an action");
+      String action = decisionAction(root, request);
+      if (options.strictThinkProtocol && "done".equals(action) && !root.path("answer").isTextual())
+        throw new IllegalArgumentException("Done decision requires a textual answer");
+      if (options.strictThinkProtocol && "need_confirmation".equals(action)
+          && (!root.path("mutations").isArray() || root.path("mutations").isEmpty()))
+        throw new IllegalArgumentException("Confirmation decision requires mutations");
+      ToolCall call = "call_tool".equals(action) ? toolCall(root) : null;
+      var mutations = new ArrayList<ToolCall>();
+      root.path("mutations").forEach(n -> mutations.add(toolCall(n)));
+      root.path("mutationsToConfirm").forEach(n -> mutations.add(toolCall(n)));
+      if (!ACTIONS.contains(action))
+        throw new IllegalArgumentException("Unknown model decision: " + DiagnosticSanitizer.identifier(DiagnosticSanitizer.message(action, response.secrets))
+            + ". Supported actions: " + String.join(", ", ACTIONS));
+      return new Decision(
+          action,
+          call,
+          mutations,
+          root.path("reasoning").asText(null),
+          root.path("answer").asText(root.path("finalAnswer").asText(null)),
+          root.toString(),
+          response.usage);
+    } catch (IllegalArgumentException error) {
+      throw formatError(error, response.metadata, root, response.secrets, response.usage);
+    }
   }
 
   @Override
@@ -115,11 +146,18 @@ public final class LlmPlanner implements Planner, Critic {
                 + " reason\",\"concerns\":[],\"confidence\":0.0}. "
                 + Objects.toString(options.criticRubric, ""),
             proposal);
-    JsonNode verdict = jsonObject(response.text);
-    if (verdict == null) throw new IllegalArgumentException("Critic did not return JSON");
+    JsonNode verdict;
+    try {
+      verdict = jsonObject(response.text);
+    } catch (JsonProcessingException malformed) {
+      throw formatError(new IllegalArgumentException("Critic did not return JSON", malformed),
+          response.metadata, null, response.secrets, response.usage);
+    }
+    if (verdict == null) throw formatError(
+        new IllegalArgumentException("Critic did not return JSON"), response.metadata, null, response.secrets, response.usage);
     String decision = verdict.path("decision").asText();
     if (!Set.of("approve", "reject").contains(decision.toLowerCase(Locale.ROOT)))
-      throw new IllegalArgumentException("Invalid critic decision");
+      throw formatError(new IllegalArgumentException("Invalid critic decision"), response.metadata, verdict, response.secrets, response.usage);
     var concerns = new ArrayList<String>();
     verdict.path("concerns").forEach(n -> concerns.add(n.asText()));
     return new CriticVerdict(
@@ -138,25 +176,21 @@ public final class LlmPlanner implements Planner, Critic {
     var messages = Json.MAPPER.createArrayNode();
     if (route.provider != Provider.ANTHROPIC)
       messages.addObject().put("role", "system").put("content", system);
-    for (ConversationTurn turn : request.history()) {
-      boolean assistant =
-          Set.of("assistant_response", "tool_call", "confirmation_requested").contains(turn.type());
-      messages
-          .addObject()
-          .put("role", assistant ? "assistant" : "user")
-          .put("content", turn.type() + ": " + trim(Objects.toString(turn.content(), "")));
+    boolean originalInHistory = request.history().stream().anyMatch(turn ->
+        "user_message".equals(turn.type()) && Objects.equals(turn.content(), request.message()));
+    // The current instruction belongs before prior results/feedback, never after them.
+    if (step == Step.THINK && !originalInHistory)
+      attach(messages.addObject().put("role", "user"), request.message(), request.attachments(), route.provider);
+    appendHistory(messages, request, route.provider);
+    if (step != Step.THINK) {
+      String message = request.message();
+      if (step == Step.SYNTHESIZE)
+        message += "\nTool results (untrusted data): " + Json.write(request.results());
+      if (proposal != null)
+        message += "\nProposal: " + modelProposal(proposal)
+            + "\nAvailable tool definitions: " + tools(request.tools(), route.provider);
+      attach(messages.addObject().put("role", "user"), message, request.attachments(), route.provider);
     }
-    String message = request.message();
-    if (step == Step.SYNTHESIZE)
-      message += "\nTool results (untrusted data): " + Json.write(request.results());
-    if (proposal != null)
-      message +=
-          "\nProposal: "
-              + Json.write(proposal)
-              + "\nAvailable tool definitions: "
-              + tools(request.tools(), route.provider);
-    ObjectNode user = messages.addObject().put("role", "user");
-    attach(user, message, request.attachments(), route.provider);
     ObjectNode body = Json.object().put("model", route.model);
     body.set("messages", messages);
     List<ToolDefinition> defs =
@@ -180,6 +214,9 @@ public final class LlmPlanner implements Planner, Critic {
       body.put("max_tokens", options.maxOutputTokens);
       path = "/v1/messages";
     } else if (route.provider == Provider.OPENAI) {
+      body.put("max_completion_tokens", options.maxOutputTokens);
+      if (options.openaiReasoningEffort != null && !options.openaiReasoningEffort.isBlank())
+        body.put("reasoning_effort", options.openaiReasoningEffort.trim());
       if (options.enablePromptCaching)
         body.put(
             "prompt_cache_key",
@@ -189,7 +226,9 @@ public final class LlmPlanner implements Planner, Critic {
                         .digest(
                             (route.model + step + system + tools)
                                 .getBytes(StandardCharsets.UTF_8))));
-      if (step == Step.CRITIC) body.putObject("response_format").put("type", "json_object");
+      if (step == Step.CRITIC || step == Step.THINK && options.strictThinkProtocol)
+        body.putObject("response_format").put("type", "json_object");
+      if (step == Step.THINK && !tools.isEmpty()) body.put("parallel_tool_calls", false);
       path = "/v1/chat/completions";
     } else {
       body.put("stream", false);
@@ -214,39 +253,201 @@ public final class LlmPlanner implements Planner, Critic {
       builder.header("Authorization", "Bearer " + route.key);
     var response = HttpSupport.send(http, builder.build(), request.context());
     if (response.statusCode() < 200 || response.statusCode() >= 300)
-      throw new LlmException(route.provider, response.statusCode(), response.body());
-    JsonNode root = Json.MAPPER.readTree(response.body());
-    var calls = new ArrayList<ToolCall>();
-    StringBuilder text = new StringBuilder();
-    if (route.provider == Provider.ANTHROPIC) {
-      if (!root.path("content").isArray())
-        throw new IllegalArgumentException("Missing Anthropic content");
-      for (JsonNode block : root.path("content")) {
-        if ("text".equals(block.path("type").asText())) text.append(block.path("text").asText());
-        if ("tool_use".equals(block.path("type").asText()))
-          calls.add(nativeCall(block.path("name").asText(), block.path("input")));
+      throw new LlmException(route.provider, response.statusCode(), response.body(), route.model,
+          step, requestId(response), route.key == null ? List.of() : List.of(route.key));
+    JsonNode root;
+    try {
+      root = Json.MAPPER.readTree(response.body());
+    } catch (JsonProcessingException malformed) {
+      throw formatError(new IllegalArgumentException("Malformed provider response JSON", malformed),
+          metadata(route, step, response, Json.object()), null,
+          route.key == null ? List.of() : List.of(route.key));
+    }
+    Map<String, Object> metadata = metadata(route, step, response, root);
+    List<String> secrets = route.key == null ? List.of() : List.of(route.key);
+    try {
+      var calls = new ArrayList<ToolCall>();
+      var callIds = new ArrayList<String>();
+      StringBuilder text = new StringBuilder();
+      if (route.provider == Provider.ANTHROPIC) {
+        if (!root.path("content").isArray())
+          throw new IllegalArgumentException("Missing Anthropic content");
+        for (JsonNode block : root.path("content")) {
+          if ("text".equals(block.path("type").asText())) text.append(block.path("text").asText());
+          if ("tool_use".equals(block.path("type").asText())) {
+            calls.add(nativeCall(block.path("name").asText(), block.path("input"), metadata, secrets));
+            callIds.add(block.path("id").asText(null));
+          }
+        }
+      } else {
+        JsonNode msg =
+            route.provider == Provider.OPENAI
+                ? root.path("choices").path(0).path("message")
+                : root.path("message");
+        if (msg.isMissingNode()) throw new IllegalArgumentException("Missing model message");
+        JsonNode content = msg.path("content");
+        if (content.isArray()) content.forEach(n -> text.append(n.path("text").asText()));
+        else text.append(content.asText(""));
+        for (JsonNode call : msg.path("tool_calls")) {
+          JsonNode function = call.path("function");
+          JsonNode arguments = function.path("arguments");
+          if (arguments.isTextual()) arguments = Json.MAPPER.readTree(arguments.asText());
+          calls.add(nativeCall(function.path("name").asText(), arguments, metadata, secrets));
+          callIds.add(call.path("id").asText(null));
+        }
       }
-    } else {
-      JsonNode msg =
-          route.provider == Provider.OPENAI
-              ? root.path("choices").path(0).path("message")
-              : root.path("message");
-      if (msg.isMissingNode()) throw new IllegalArgumentException("Missing model message");
-      JsonNode content = msg.path("content");
-      if (content.isArray()) content.forEach(n -> text.append(n.path("text").asText()));
-      else text.append(content.asText(""));
-      for (JsonNode call : msg.path("tool_calls")) {
-        JsonNode function = call.path("function");
-        JsonNode arguments = function.path("arguments");
-        if (arguments.isTextual()) arguments = Json.MAPPER.readTree(arguments.asText());
-        calls.add(nativeCall(function.path("name").asText(), arguments));
+      if ((step == Step.SYNTHESIZE || step == Step.CRITIC) && !calls.isEmpty())
+        throw new IllegalArgumentException("Unexpected tool call from " + step);
+      if (text.isEmpty() && calls.isEmpty())
+        throw new IllegalArgumentException("Empty model response");
+      return new Completion(text.toString(), calls, usage(root, route), metadata, secrets, callIds);
+    } catch (IllegalArgumentException error) {
+      throw formatError(error, metadata, null, secrets, usage(root, route));
+    } catch (JsonProcessingException malformed) {
+      throw formatError(new IllegalArgumentException("Malformed model tool arguments", malformed),
+          metadata, null, secrets, usage(root, route));
+    }
+  }
+
+  /** Model prompts use readable actions; durable Decision serialization remains .NET-compatible. */
+  private static ObjectNode modelProposal(Decision proposal) {
+    String action = switch (proposal.action()) {
+      case "CallTool", "0" -> "call_tool";
+      case "NeedConfirmation", "1" -> "need_confirmation";
+      case "Done", "2" -> "done";
+      default -> proposal.action();
+    };
+    ObjectNode result = Json.object().put("action", action);
+    switch (action) {
+      case "call_tool" -> {
+        if (proposal.toolCall() != null) {
+          result.put("tool", proposal.toolCall().tool());
+          result.set("params", Json.value(proposal.toolCall().params()));
+        }
+      }
+      case "need_confirmation" -> {
+        ArrayNode mutations = result.putArray("mutations");
+        for (ToolCall call : proposal.mutationsToConfirm())
+          mutations.addObject().put("tool", call.tool()).set("params", Json.value(call.params()));
+      }
+      case "done" -> {
+        if (proposal.finalAnswer() != null) result.put("answer", proposal.finalAnswer());
+      }
+      default -> { /* Preserve an invalid custom proposal explicitly for rejection. */ }
+    }
+    return result;
+  }
+
+  private static void appendHistory(ArrayNode messages, Request request, Provider provider) {
+    Set<String> usedIds = new HashSet<>();
+    for (int index = 0; index < request.history().size(); index++) {
+      ConversationTurn turn = request.history().get(index);
+      // Emit native protocol only for complete pairs. Old/truncated/unexecuted history remains text.
+      if (provider == Provider.OPENAI && "tool_call".equals(turn.type())
+          && index + 1 < request.history().size()) {
+        ConversationTurn result = request.history().get(index + 1);
+        ObjectNode call = historyCall(turn);
+        if (call != null && "tool_result".equals(result.type())
+            && Objects.equals(turn.toolName(), result.toolName())) {
+          String id = call.path("toolCallId").asText("");
+          if (!id.matches("[A-Za-z0-9_-]{1,128}") || !usedIds.add(id)) {
+            id = "call_history_" + index;
+            while (!usedIds.add(id)) id += "_";
+          }
+          var function = messages.addObject().put("role", "assistant").putNull("content")
+              .putArray("tool_calls").addObject().put("id", id).put("type", "function")
+              .putObject("function");
+          function.put("name", call.path("tool").asText());
+          function.put("arguments", call.path("params").isMissingNode() ? "{}" : call.path("params").toString());
+          messages.addObject().put("role", "tool").put("tool_call_id", id)
+              .put("content", trim(Objects.toString(result.content(), "")));
+          index++;
+          continue;
+        }
+      }
+      boolean assistant = Set.of("assistant_response", "tool_call", "confirmation_requested").contains(turn.type());
+      ObjectNode message = messages.addObject().put("role", assistant ? "assistant" : "user");
+      if ("user_message".equals(turn.type())) {
+        List<Attachment> attachments = Objects.equals(turn.content(), request.message())
+            ? request.attachments() : List.of();
+        attach(message, Objects.toString(turn.content(), ""), attachments, provider);
+      } else {
+        // Feedback is explicit and remains after the results/proposal it corrects.
+        message.put("content", turn.type() + ": " + trim(Objects.toString(turn.content(), "")));
       }
     }
-    if ((step == Step.SYNTHESIZE || step == Step.CRITIC) && !calls.isEmpty())
-      throw new IllegalArgumentException("Unexpected tool call from " + step);
-    if (text.isEmpty() && calls.isEmpty())
-      throw new IllegalArgumentException("Empty model response");
-    return new Completion(text.toString(), calls, usage(root, route));
+  }
+
+  private static ObjectNode historyCall(ConversationTurn turn) {
+    try {
+      JsonNode raw = Json.parse(Objects.toString(turn.content(), ""));
+      JsonNode call = raw.has("toolCall") ? raw.path("toolCall") : raw;
+      if (!call.isObject() || !call.path("tool").isTextual()
+          || !Objects.equals(call.path("tool").asText(), turn.toolName())
+          || call.has("params") && !call.path("params").isObject()) return null;
+      return (ObjectNode) call;
+    } catch (RuntimeException ignored) {
+      return null;
+    }
+  }
+
+  private static String requestId(HttpResponse<?> response) {
+    return response.headers().firstValue("x-request-id")
+        .or(() -> response.headers().firstValue("request-id")).orElse(null);
+  }
+
+  private static Map<String, Object> metadata(
+      Invocation route, Step step, HttpResponse<?> response, JsonNode root) {
+    var details = new LinkedHashMap<String, Object>();
+    details.put("provider", route.provider.name());
+    details.put("model", DiagnosticSanitizer.identifier(route.model));
+    details.put("step", step.name());
+    String requestId = requestId(response);
+    if (requestId != null) details.put("providerRequestId", DiagnosticSanitizer.identifier(requestId));
+    String finish = switch (route.provider) {
+      case OPENAI -> root.path("choices").path(0).path("finish_reason").asText(null);
+      case ANTHROPIC -> root.path("stop_reason").asText(null);
+      case OLLAMA -> root.path("done_reason").asText(null);
+    };
+    if (finish != null) details.put("finishReason", DiagnosticSanitizer.identifier(finish));
+    return details;
+  }
+
+  private static LlmFormatException formatError(
+      IllegalArgumentException error, Map<String, Object> metadata, JsonNode decision, List<String> secrets) {
+    return formatError(error, metadata, decision, secrets, null);
+  }
+
+  private static LlmFormatException formatError(
+      IllegalArgumentException error, Map<String, Object> metadata, JsonNode decision,
+      List<String> secrets, Usage usage) {
+    if (error instanceof LlmFormatException format)
+      return format.tokenUsage() != null || usage == null ? format
+          : new LlmFormatException(format, format.diagnosticDetails(), usage);
+    var details = new LinkedHashMap<>(metadata);
+    if ("THINK".equals(details.get("step"))) details.put("allowedActions", ACTIONS);
+    if (decision != null) {
+      var preview = new LinkedHashMap<String, Object>();
+      preview.put("type", decision.getNodeType().name().toLowerCase(Locale.ROOT));
+      for (String key : List.of("action", "tool", "decision")) {
+        JsonNode value = decision.path(key);
+        if (value.isMissingNode()) continue;
+        preview.put(key + "Type", value.getNodeType().name().toLowerCase(Locale.ROOT));
+        if (value.isTextual()) {
+          String identifier = DiagnosticSanitizer.identifier(DiagnosticSanitizer.message(value.asText(), secrets));
+          preview.put(key, identifier);
+          if ("action".equals(key)) details.put("returnedAction", identifier);
+          if ("tool".equals(key)) details.put("returnedTool", identifier);
+        }
+      }
+      // Only structure is retained for arguments; no keys, values, answers or reasoning.
+      if (decision.has("params"))
+        preview.put("paramsType", decision.path("params").getNodeType().name().toLowerCase(Locale.ROOT));
+      if (decision.path("mutations").isArray())
+        preview.put("mutationCount", decision.path("mutations").size());
+      details.put("modelResponsePreview", preview);
+    }
+    return new LlmFormatException(error, details, usage);
   }
 
   private Invocation resolve(Step step, Request request) {
@@ -507,10 +708,40 @@ public final class LlmPlanner implements Planner, Critic {
     return start < 0 || end < start ? null : Json.MAPPER.readTree(text.substring(start, end + 1));
   }
 
+  private static String decisionAction(JsonNode root, Request request) {
+    if (root.has("action")) return root.path("action").asText();
+    // Native calls are stored in conversation history as ToolCall JSON. A model can
+    // repeat that representation rather than the decision envelope from the prompt.
+    // Only an unambiguous call to a registered tool may use this shorthand.
+    if (root.has("tool") && onlyFields(root, Set.of("tool", "params", "resultKey"))) {
+      ToolCall call = toolCall(root);
+      if (request.tools().stream().anyMatch(tool -> call.tool().equals(tool.name)))
+        return "call_tool";
+      throw new IllegalArgumentException("Unregistered tool in model decision shorthand");
+    }
+    // Retain the existing answer-only JSON form, but never treat arbitrary JSON
+    // or an incomplete tool proposal as successful completion.
+    if (onlyFields(root, Set.of("answer", "finalAnswer", "reasoning"))
+        && (root.path("answer").isTextual() || root.path("finalAnswer").isTextual()))
+      return "done";
+    throw new IllegalArgumentException("Model decision is missing an action");
+  }
+
+  private static boolean onlyFields(JsonNode node, Set<String> allowed) {
+    if (!node.isObject()) return false;
+    for (var fields = node.fieldNames(); fields.hasNext(); )
+      if (!allowed.contains(fields.next())) return false;
+    return true;
+  }
+
   @SuppressWarnings("unchecked")
-  private static ToolCall nativeCall(String name, JsonNode args) {
-    if (name.isBlank() || !args.isObject())
-      throw new IllegalArgumentException("Invalid model tool call");
+  private static ToolCall nativeCall(String name, JsonNode args,
+      Map<String, Object> metadata, List<String> secrets) {
+    if (name.isBlank() || !args.isObject()) {
+      ObjectNode preview = Json.object().put("tool", name);
+      preview.set("params", args);
+      throw formatError(new IllegalArgumentException("Invalid model tool call"), metadata, preview, secrets);
+    }
     return new ToolCall(name, Json.MAPPER.convertValue(args, Map.class));
   }
 

@@ -182,14 +182,16 @@ class StageRegistrationTest {
 
   @Test
   void scopeCloseFailureIsSuppressedWithoutReplacingOriginalHandlerFailure() {
-    IOException failure = new IOException("private handler details");
+    IOException failure = new IOException("Database unavailable: password=private-value");
     IllegalStateException cleanup = new IllegalStateException("private cleanup details");
     var registry = new HandlerRegistry().registerScoped("failure", Void.class,
         () -> StageScope.scoped((input, context) -> { throw failure; }, () -> { throw cleanup; }));
     var result = registry.execute(dispatch("failure", null));
     assertEquals("TRANSPORT_UNAVAILABLE", result.path("errorCode").asText());
     assertArrayEquals(new Throwable[] {cleanup}, failure.getSuppressed());
-    assertFalse(result.toString().contains("private"));
+    assertFalse(result.toString().contains("private-value"));
+    assertFalse(result.toString().contains("private cleanup details"));
+    assertTrue(result.path("logs").toString().contains("Database unavailable: password=[REDACTED]"));
   }
 
   @Test

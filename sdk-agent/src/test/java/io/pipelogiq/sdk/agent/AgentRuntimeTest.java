@@ -120,6 +120,30 @@ class AgentRuntimeTest {
   }
 
   @Test
+  void existingLifecycleObserverReceivesExecutionCorrelation() {
+    var observed = new ArrayList<Map<String, Object>>();
+    var tools = new ToolRegistry().register(new ToolDefinition("n", "native"),
+        (params, context) -> NativeTool.Output.success("ok"));
+    var registry = new AgentRuntime(new AgentOptions(), NEVER, tools)
+        .observer((name, details) -> { if (name.equals("tool_executed")) observed.add(details); })
+        .registerHandlers(new HandlerRegistry());
+    var dispatch = Json.object().put("pipelineId", 5).put("stageId", 6)
+        .put("executionId", "execution-7").put("attempt", 2)
+        .put("stageHandlerName", AgentConstants.TOOL_HANDLER_NAME);
+    dispatch.set("input", Json.object().put("toolName", "n"));
+    var result = registry.execute(dispatch);
+    assertTrue(result.path("isSuccess").asBoolean());
+    assertEquals(1, observed.size());
+    var event = observed.get(0);
+    assertEquals(5L, event.get("pipelineId"));
+    assertEquals(6L, event.get("stageId"));
+    assertEquals("execution-7", event.get("executionId"));
+    assertEquals(2, event.get("attempt"));
+    assertEquals(result.path("traceId").asText(), event.get("traceId"));
+    assertEquals(result.path("spanId").asText(), event.get("spanId"));
+  }
+
+  @Test
   void observerExceptionsDoNotChangeToolOutcome() throws Exception {
     var tools =
         new ToolRegistry()

@@ -60,6 +60,31 @@ Current Java/POM fingerprint (115 files): `939f732da5c1c65a760b33a112153fa0b5379
 
 The [readiness summary and logs](../artifacts/release-readiness-2026-09-18/) record these later checks. Maven Central returned 404 for all eight expected `0.5.0` POMs during the check. A real Central account/namespace, publisher signing key and protected GitHub environment still require external setup described in [releasing.md](releasing.md); no commit, tag, push, upload or public release was performed.
 
+## Agent runtime and assistant compatibility recheck — 2026-11-23
+
+Before the first public Central release, the candidate now includes state-aware tool availability,
+strict decision parsing and bounded format repair, native OpenAI tool history, reasoning-effort
+configuration, critic wire fixes, and sanitized worker/stage/provider diagnostics. See the
+[agent documentation](../sdk-agent/README.md) and [troubleshooting](troubleshooting.md).
+
+- JDK 17 clean reactor: **290 passed, 18 infrastructure-gated skipped, 0 failures/errors**.
+- Release and repository verification scripts: **38 Python tests passed**.
+- Fresh isolated Maven repository: **5 tests across two independent consumers passed**, with
+  ten library binary/source pairs and eleven POMs checked.
+- The adjacent Support application's JDK 21 `clean verify` used that isolated Maven repository,
+  with no SDK project references: **47 tests passed, none skipped**. Tenant and HTTP integration
+  tests used a disposable PostgreSQL 18 container; no production databases or live LLM were used.
+- Support widget contract tests and production asset build passed.
+- Diagnostic fixture adjustments were retested; repository hygiene and source/history secret
+  scans passed without adding scanner exclusions.
+- The unsigned Central-format bundle contains **41 verified artifacts**. Local preparation did
+  not use signing credentials or upload packages.
+
+The parent `0.5.0` POM still returned HTTP 404 from Maven Central at this check. The earlier
+validated upload was built from `4d9cf8c` and does not contain these runtime changes; it must
+not be used for this release. New signing, CI approval and staging must use the updated release
+commit/tag. Public availability must be checked separately after Central publication.
+
 ## Reproduce locally
 
 Run live agent suites sequentially with the adjacent Lab/VesselOps agent scenarios, since registered handler names share application queues. Do not run concurrent Maven builds in the same checkout.

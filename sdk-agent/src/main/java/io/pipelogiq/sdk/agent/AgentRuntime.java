@@ -9,6 +9,7 @@ import io.pipelogiq.sdk.agent.model.*;
 import io.pipelogiq.sdk.agent.store.*;
 import io.pipelogiq.sdk.agent.tools.*;
 import io.pipelogiq.sdk.core.Json;
+import io.pipelogiq.sdk.core.diagnostics.DiagnosticSanitizer;
 import io.pipelogiq.sdk.core.execution.*;
 import java.math.BigDecimal;
 import java.util.*;
@@ -19,6 +20,7 @@ import java.util.concurrent.CancellationException;
  */
 public final class AgentRuntime {
   private static final ThreadLocal<Usage> LAST_USAGE = new ThreadLocal<>();
+  private static final System.Logger DIAGNOSTICS = System.getLogger("io.pipelogiq.sdk.diagnostics");
   private final AgentOptions options;
   private final Planner planner;
   private final ToolRegistry tools;
@@ -28,6 +30,7 @@ public final class AgentRuntime {
   private NotificationRouter notifications;
   private Critic critic;
   private LifecycleObserver observer;
+  private ToolAvailability toolAvailability;
 
   public AgentRuntime(AgentOptions options, Planner planner, ToolRegistry tools) {
     this.options = options.validate();
@@ -94,6 +97,12 @@ public final class AgentRuntime {
     return this;
   }
 
+  /** Filters tool discovery and checks current availability again before execution. */
+  public AgentRuntime toolAvailability(ToolAvailability value) {
+    toolAvailability = Objects.requireNonNull(value);
+    return this;
+  }
+
   public AgentRuntime observer(LifecycleObserver value) {
     observer = value;
     return this;
@@ -137,10 +146,23 @@ public final class AgentRuntime {
       try {
         result = execute.run();
       } catch (LlmException ex) {
+        diagnostic(context, operation,
+            ex.rateLimited() ? "RATE_LIMIT_EXCEEDED" : ex.invalidRequest() ? "LLM_INVALID_REQUEST" : "UPSTREAM_ERROR",
+            "PROVIDER_HTTP_ERROR", ex);
         if (ex.rateLimited()) result = StageResult.rateLimitExceeded(ex.getMessage());
         else if (ex.invalidRequest())
           result = StageResult.terminalError(ex.getMessage(), "LLM_INVALID_REQUEST");
         else result = StageResult.upstreamError(ex.getMessage());
+      } catch (IllegalArgumentException ex) {
+        // Recognize the planner's format diagnostics; retain only sanitized, explicit metadata.
+        String reason = responseFormatReason(ex);
+        if (reason == null) throw ex;
+        context.put(RESPONSE_FORMAT_ERROR, reason);
+        if ("think".equals(operation))
+          context.put(THINK_STEP_COUNT, integer(context, THINK_STEP_COUNT) + 1);
+        if (ex instanceof LlmFormatException format) recordUsage(context, format.tokenUsage());
+        diagnostic(context, operation, "LLM_RESPONSE_FORMAT_ERROR", reason, ex);
+        result = recoverFormatError(context, operation, reason);
       }
       return result.result(
           Json.write(
@@ -152,6 +174,91 @@ public final class AgentRuntime {
     } finally {
       LAST_USAGE.remove();
     }
+  }
+
+  private StageResult recoverFormatError(StageContext context, String operation, String reason)
+      throws Exception {
+    int retries = integer(context, RESPONSE_FORMAT_RETRY_COUNT);
+    if ("think".equals(operation) && retries < options.maxResponseFormatRetries
+        && integer(context, THINK_STEP_COUNT) < options.maxThinkSteps) {
+      context.put(RESPONSE_FORMAT_RETRY_COUNT, retries + 1);
+      var history = list(context, CONVERSATION_HISTORY, ConversationTurn.class);
+      history.add(new ConversationTurn("format_feedback", null,
+          "The previous response was rejected (" + reason + "). No action was executed. "
+              + "Choose exactly one currently available tool using a native tool call, or return "
+              + "a JSON object with action call_tool, need_confirmation, or done. "
+              + "For call_tool include tool and object params; for done include answer. "
+              + "Do not repeat completed work or invent other actions.", null));
+      context.put(CONVERSATION_HISTORY, history);
+      event(context, "response_format_retry", Map.of("reason", reason, "retryCount", retries + 1,
+          "retryLimit", options.maxResponseFormatRetries, "thinkStep", integer(context, THINK_STEP_COUNT),
+          "allowedActions", List.of("call_tool", "need_confirmation", "done")));
+      return StageResult.success("Model response rejected; format repair scheduled").append(thinkStage());
+    }
+    return stop(context, "LLM_RESPONSE_FORMAT_ERROR", "Model response format was invalid: " + reason);
+  }
+
+  private static String responseFormatReason(IllegalArgumentException error) {
+    String message = error.getMessage();
+    if (message == null) return null;
+    if (message.startsWith("Unknown model decision: ")) return "UNKNOWN_ACTION";
+    if (message.startsWith("Unexpected tool call from ")) return "UNEXPECTED_TOOL_CALL";
+    return switch (message) {
+      case "Malformed model decision JSON", "Strict model decision must be a JSON object",
+          "Malformed model tool arguments", "Malformed provider response JSON",
+          "Done decision requires a textual answer", "Confirmation decision requires mutations" -> "MALFORMED_DECISION";
+      case "Multiple tool calls in a single Think response" -> "MULTIPLE_TOOL_CALLS";
+      case "Model decision is missing an action" -> "MISSING_ACTION";
+      case "Unregistered tool in model decision shorthand" -> "UNREGISTERED_TOOL";
+      case "Invalid model tool call" -> "INVALID_TOOL_CALL";
+      case "Missing tool name" -> "MISSING_TOOL_NAME";
+      case "Tool params must be object" -> "INVALID_TOOL_ARGUMENTS";
+      case "Missing model message", "Missing Anthropic content" -> "MISSING_MESSAGE";
+      case "Empty model response" -> "EMPTY_RESPONSE";
+      case "Critic did not return JSON", "Invalid critic decision" -> "INVALID_CRITIC_RESPONSE";
+      default -> null;
+    };
+  }
+
+  private static void diagnostic(
+      StageContext context, String operation, String errorCode, String reason, Exception error) {
+    ObjectNode event = Json.object()
+        .put("timestamp", java.time.Instant.now().toString())
+        .put("event", "agent.error")
+        .put("operation", operation)
+        .put("traceId", safeIdentifier(context.traceId())).put("spanId", safeIdentifier(context.spanId()))
+        .put("pipelineId", context.pipelineId()).put("stageId", context.stageId())
+        .put("executionId", safeIdentifier(context.executionId())).put("attempt", context.attempt())
+        .put("errorCode", errorCode).put("reason", reason)
+        .put("errorType", error.getClass().getName());
+    DiagnosticSanitizer.exception(event, error);
+    var causes = event.putArray("causeTypes");
+    var frames = event.putArray("stackFrames");
+    Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+    Throwable cause = error;
+    for (int depth = 0; cause != null && depth < 6 && seen.add(cause); depth++) {
+      causes.add(cause.getClass().getName());
+      StackTraceElement[] stack = cause.getStackTrace();
+      for (int index = 0; index < Math.min(8, stack.length); index++) {
+        StackTraceElement frame = stack[index];
+        frames.addObject().put("cause", depth).put("class", frame.getClassName())
+            .put("method", frame.getMethodName()).put("line", frame.getLineNumber());
+      }
+      if (cause instanceof LlmException llm) event.put("httpStatus", llm.statusCode());
+      cause = cause.getCause();
+    }
+    if (cause != null) event.put("causeChainTruncated", true);
+    String json = Json.write(event);
+    context.logError(json);
+    try {
+      DIAGNOSTICS.log(System.Logger.Level.ERROR, json);
+    } catch (RuntimeException ignored) {
+      // Logging must not change the agent's outcome or retry behavior.
+    }
+  }
+
+  private static String safeIdentifier(String value) {
+    return value != null && value.matches("[A-Za-z0-9_.$:+-]{1,160}") ? value : null;
   }
 
   public StageResult orchestrate(OrchestratorInput input, StageContext c) throws Exception {
@@ -200,15 +307,15 @@ public final class AgentRuntime {
     if (hasFollowups(c)) return StageResult.success("Follow-up stages already appended");
     int step = integer(c, THINK_STEP_COUNT) + 1;
     var history = list(c, CONVERSATION_HISTORY, ConversationTurn.class);
-    if (step == 1 && history.isEmpty() && sessions != null && !string(c, SESSION_ID).isEmpty()) {
-      List<ConversationTurn> saved = sessions.load(string(c, SESSION_ID));
-      if (saved != null && !saved.isEmpty()) {
-        history.addAll(
-            saved.subList(
-                Math.max(0, saved.size() - options.maxSessionHistoryTurns), saved.size()));
-        history.add(new ConversationTurn("user_message", null, string(c, ORIGINAL_MESSAGE), null));
-        c.put(CONVERSATION_HISTORY, history);
+    if (step == 1 && history.isEmpty()) {
+      if (sessions != null && !string(c, SESSION_ID).isEmpty()) {
+        List<ConversationTurn> saved = sessions.load(string(c, SESSION_ID));
+        if (saved != null && !saved.isEmpty())
+          history.addAll(saved.subList(
+              Math.max(0, saved.size() - options.maxSessionHistoryTurns), saved.size()));
       }
+      history.add(new ConversationTurn("user_message", null, string(c, ORIGINAL_MESSAGE), null));
+      c.put(CONVERSATION_HISTORY, history);
     }
     Boolean approved = c.get(APPROVAL_DECISION, Boolean.class);
     if (approved != null && !bool(c, APPROVAL_DECISION_CONSUMED)) {
@@ -253,12 +360,15 @@ public final class AgentRuntime {
     Decision decision = planner.think(request(c));
     c.throwIfCancelled();
     c.put(THINK_STEP_COUNT, step);
+    c.remove(RESPONSE_FORMAT_ERROR);
     recordUsage(c, decision.tokenUsage());
     if ("call_tool".equals(decision.action())
         && decision.toolCall() != null
         && options.requireConfirmationForMutations
         && mutating(decision.toolCall().tool()))
       decision = Decision.confirm(List.of(decision.toolCall()));
+    StageResult unavailable = rejectUnavailable(c, decision);
+    if (unavailable != null) return unavailable;
     if (shouldReview(c, decision)) {
       c.put(PENDING_PROPOSAL, decision);
       return StageResult.success("Proposal sent to critic").append(criticStage());
@@ -268,6 +378,8 @@ public final class AgentRuntime {
 
   private StageResult schedule(StageContext c, Decision decision, boolean continueThinking)
       throws Exception {
+    StageResult unavailable = rejectUnavailable(c, decision);
+    if (unavailable != null) return unavailable;
     var history = list(c, CONVERSATION_HISTORY, ConversationTurn.class);
     switch (normalizeAction(decision.action())) {
       case "call_tool" -> {
@@ -371,7 +483,9 @@ public final class AgentRuntime {
     ToolResult result;
     try {
       // A rejected approval must never execute a queued mutation, even with manually driven stages.
-      if (mutating(name)
+      if (!available(name, c))
+        result = new ToolResult(name, key, "Tool is unavailable in the current state", 403, false, mutating(name));
+      else if (mutating(name)
           && options.requireConfirmationForMutations
           && Boolean.FALSE.equals(c.get(APPROVAL_DECISION, Boolean.class)))
         result = new ToolResult(name, key, "Action rejected by user", 403, false, true);
@@ -379,6 +493,7 @@ public final class AgentRuntime {
     } catch (CancellationException | InterruptedException ex) {
       throw ex;
     } catch (Exception ex) {
+      diagnostic(c, "tool", "TOOL_EXECUTION_ERROR", "TOOL_EXCEPTION", ex);
       result =
           new ToolResult(
               name, key, "Tool execution error: " + ex.getMessage(), 500, false, mutating(name));
@@ -433,6 +548,7 @@ public final class AgentRuntime {
       throw ex;
     } catch (LlmException ex) {
       if (ex.rateLimited()) throw ex;
+      diagnostic(c, "critic", "CRITIC_UNAVAILABLE", "PROVIDER_HTTP_ERROR", ex);
       if (!options.criticFailOpen)
         return stop(
             c,
@@ -440,6 +556,8 @@ public final class AgentRuntime {
             "The reviewer is unavailable; no proposed action was executed.");
       verdict = CriticVerdict.approve();
     } catch (Exception ex) {
+      if (ex instanceof LlmFormatException format) recordUsage(c, format.tokenUsage());
+      diagnostic(c, "critic", "CRITIC_UNAVAILABLE", "CRITIC_EXCEPTION", ex);
       if (!options.criticFailOpen)
         return stop(c, "CRITIC_UNAVAILABLE", "The review failed; no proposed action was executed.");
       verdict = CriticVerdict.approve();
@@ -453,8 +571,10 @@ public final class AgentRuntime {
             verdict.approved(),
             "feedback",
             Objects.toString(verdict.feedback(), ""),
-            "sessionId",
-            string(c, SESSION_ID)));
+            "sessionId", string(c, SESSION_ID),
+            "proposedAction", Objects.toString(DiagnosticSanitizer.identifier(proposal.action()), ""),
+            "toolName", proposal.toolCall() == null ? ""
+                : Objects.toString(DiagnosticSanitizer.identifier(proposal.toolCall().tool()), "")));
     int rejected = integer(c, CRITIC_REJECTION_COUNT) + 1;
     if (verdict.approved() || rejected > options.maxCriticRejections && options.criticFailOpen) {
       c.remove(PENDING_PROPOSAL).remove(LAST_CRITIC_FEEDBACK).put(CRITIC_REJECTION_COUNT, 0);
@@ -464,12 +584,16 @@ public final class AgentRuntime {
       return stop(
           c,
           "CRITIC_REJECTED",
-          "The reviewer rejected the proposal; no proposed action was executed.");
+          "The reviewer rejected the proposal; no proposed action was executed. "
+              + Objects.toString(DiagnosticSanitizer.message(verdict.feedback()), "No feedback supplied."));
     c.put(CRITIC_REJECTION_COUNT, rejected)
         .put(LAST_CRITIC_FEEDBACK, Objects.toString(verdict.feedback(), ""))
         .remove(PENDING_PROPOSAL);
     var history = list(c, CONVERSATION_HISTORY, ConversationTurn.class);
-    history.add(new ConversationTurn("critic_feedback", null, Json.write(verdict), null));
+    history.add(new ConversationTurn("critic_feedback", null, Json.write(Map.of(
+        "approved", false, "feedback", Objects.toString(verdict.feedback(), ""),
+        "concerns", verdict.concerns(), "proposedAction", Objects.toString(proposal.action(), ""),
+        "toolName", proposal.toolCall() == null ? "" : proposal.toolCall().tool())), null));
     c.put(CONVERSATION_HISTORY, history);
     return StageResult.success("Critic requested revision").append(thinkStage());
   }
@@ -527,7 +651,7 @@ public final class AgentRuntime {
         : StageResult.success(answer);
   }
 
-  private Planner.Request request(StageContext c) {
+  private Planner.Request request(StageContext c) throws Exception {
     String prompt = Objects.toString(options.systemPrompt, "");
     for (var entry : options.contextInjectionKeys.entrySet())
       if (c.get(entry.getKey()) != null)
@@ -540,12 +664,44 @@ public final class AgentRuntime {
     return new Planner.Request(
         string(c, ORIGINAL_MESSAGE),
         list(c, CONVERSATION_HISTORY, ConversationTurn.class),
-        tools.all(),
+        availableTools(c),
         list(c, TOOL_RESULTS, ToolResult.class),
         prompt,
         list(c, ATTACHMENTS, Attachment.class),
         options.requireConfirmationForMutations,
         c);
+  }
+
+  private List<ToolDefinition> availableTools(StageContext context) throws Exception {
+    if (toolAvailability == null) return tools.all();
+    var visible = new ArrayList<ToolDefinition>();
+    for (var tool : tools.all())
+      if (toolAvailability.isAvailable(tool, context)) visible.add(tool);
+    return visible;
+  }
+
+  private boolean available(String name, StageContext context) throws Exception {
+    if (toolAvailability == null) return true;
+    ToolDefinition definition = tools.find(name);
+    return definition != null && toolAvailability.isAvailable(definition, context);
+  }
+
+  private StageResult rejectUnavailable(StageContext context, Decision decision) throws Exception {
+    List<ToolCall> proposed = decision.toolCall() == null
+        ? decision.mutationsToConfirm() : List.of(decision.toolCall());
+    for (ToolCall call : proposed) {
+      if (available(call.tool(), context)) continue;
+      String name = DiagnosticSanitizer.identifier(call.tool());
+      var history = list(context, CONVERSATION_HISTORY, ConversationTurn.class);
+      history.add(new ConversationTurn("availability_feedback", null,
+          "Tool " + name + " is unavailable in the current state. No action was executed. "
+              + "Select from the currently available tools or finish if the task is complete.", null));
+      context.put(CONVERSATION_HISTORY, history);
+      event(context, "tool_unavailable", Map.of("toolName", name,
+          "reason", "NOT_AVAILABLE_IN_CURRENT_STATE", "thinkStep", integer(context, THINK_STEP_COUNT)));
+      return StageResult.success("Unavailable tool rejected; revision scheduled").append(thinkStage());
+    }
+    return null;
   }
 
   private boolean shouldReview(StageContext c, Decision proposal) {
@@ -646,7 +802,15 @@ public final class AgentRuntime {
     if (observer == null) return;
     try {
       c.throwIfCancelled();
-      observer.onEvent(name, details);
+      var correlated = new LinkedHashMap<>(details);
+      correlated.put("pipelineId", c.pipelineId());
+      correlated.put("stageId", c.stageId());
+      correlated.put("attempt", c.attempt());
+      if (c.traceId() != null) correlated.put("traceId", c.traceId());
+      if (c.spanId() != null) correlated.put("spanId", c.spanId());
+      String executionId = safeIdentifier(c.executionId());
+      if (executionId != null) correlated.put("executionId", executionId);
+      observer.onEvent(name, correlated);
     } catch (CancellationException | InterruptedException ex) {
       throw ex;
     } catch (Exception ex) {
