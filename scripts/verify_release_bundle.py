@@ -44,7 +44,10 @@ def verify_bundle(bundle, version, *, unsigned=False):
                     if parent != (SDK_GROUP, "pipelogiq-sdk-parent", version):
                         raise SystemExit("Release bundle POM parent coordinates do not match the release")
                 verify_sdk_dependencies(pom, version, "release bundle " + artifact)
-                # Maven inherits these parent fields in each library's effective POM.
+                # Project name is not inherited; Central requires it on every module.
+                if not pom.findtext("pom:name", "", NS).strip():
+                    raise SystemExit("Release bundle POM is missing Central metadata: name (" + artifact + ")")
+                # The remaining metadata can be inherited from the parent.
                 if artifact == "pipelogiq-sdk-parent":
                     for path in ("url", "name", "description", "licenses/license/name", "developers/developer/name", "scm/url", "scm/connection", "scm/developerConnection", "scm/tag"):
                         if not pom.findtext("/".join("pom:" + part for part in path.split("/")), "", NS):

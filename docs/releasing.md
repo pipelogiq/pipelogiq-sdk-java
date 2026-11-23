@@ -41,6 +41,19 @@ Before signing credentials are available, the workflow queries the `maven-centra
 
 After all checks pass and the environment review completes, Maven signs the parent and ten public libraries and uploads them through Central plugin 0.11.0. `autoPublish=false` and `waitUntil=validated` leave the deployment pending in the Central Portal. Public publication is a separate maintainer action after examining Portal validation and the staged files. The workflow does not create tags, push commits or automatically make a Central deployment public. Examples and integration-test modules are excluded from publication.
 
+## Recovering from Central validation errors
+
+`Project name is missing` means the uploaded module POM needs its own nonblank
+`<name>`. The parent's name is not inherited. Every public module must declare it;
+the local bundle verifier checks this before the CI staging job runs.
+
+If Central accepts the upload but rejects validation, the artifacts have not been
+published. Fix the source POMs, run the package and unsigned-bundle checks, and
+commit the fix before retrying a release. Re-running the old workflow with its
+unchanged release tag rebuilds the old POMs. The next release tag must resolve to
+the corrected commit and match its POM version; do not silently move an existing
+tag. Check the failed deployment in Central Portal before submitting another one.
+
 ## External setup still required
 
 The following state must exist outside the checkout before staging can succeed; local builds do not prove it:

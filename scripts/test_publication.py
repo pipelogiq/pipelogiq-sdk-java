@@ -81,7 +81,7 @@ class ReleaseBundleTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.bundle = Path(self.temp.name) / "bundle.zip"
 
-    def write_bundle(self, *, corrupt=False, missing=None, extra=False, signed=False, group_id="com.pipelogiq", library_group_id=None, parent_artifact_id="pipelogiq-sdk-parent", parent_version="0.5.0", repository_path="com/pipelogiq", dependency_group="com.pipelogiq"):
+    def write_bundle(self, *, corrupt=False, missing=None, extra=False, signed=False, group_id="com.pipelogiq", library_group_id=None, parent_artifact_id="pipelogiq-sdk-parent", parent_version="0.5.0", repository_path="com/pipelogiq", dependency_group="com.pipelogiq", unnamed_module=None, blank_name=False):
         with zipfile.ZipFile(self.bundle, "w") as archive:
             for module in (*SDK_MODULES, "parent"):
                 artifact = artifact_id(module)
@@ -91,13 +91,17 @@ class ReleaseBundleTests(unittest.TestCase):
                     name = stem + extension
                     if missing == extension and module == "core":
                         continue
-                    metadata = ""
+                    metadata = "<name>SDK module</name>"
                     coordinates = f"<parent><groupId>{group_id}</groupId><artifactId>{parent_artifact_id}</artifactId><version>{parent_version}</version></parent>"
                     if library_group_id is not None:
                         coordinates += f"<groupId>{library_group_id}</groupId>"
                     if module == "parent":
                         coordinates = f"<groupId>{group_id}</groupId><version>0.5.0</version>"
                         metadata = "<url>https://github.com/pipelogiq/pipelogiq-sdk-java</url><name>SDK</name><description>SDK</description><licenses><license><name>MIT</name></license></licenses><developers><developer><name>Pipelogiq</name></developer></developers><scm><url>fixture</url><connection>fixture</connection><developerConnection>fixture</developerConnection><tag>v0.5.0</tag></scm>"
+                    if module == unnamed_module:
+                        start = metadata.index("<name>")
+                        end = metadata.index("</name>", start) + len("</name>")
+                        metadata = metadata[:start] + ("<name>  </name>" if blank_name else "") + metadata[end:]
                     dependencies = f"<dependencies><dependency><groupId>{dependency_group}</groupId><artifactId>pipelogiq-sdk-core</artifactId><version>0.5.0</version></dependency></dependencies>"
                     data = (f'<project xmlns="http://maven.apache.org/POM/4.0.0">{coordinates}<artifactId>{artifact}</artifactId>{metadata}{dependencies}</project>'.encode() if extension == ".pom" else b"fixture jar")
                     archive.writestr(name, data)
@@ -124,6 +128,14 @@ class ReleaseBundleTests(unittest.TestCase):
     def test_signed_bundle_requires_all_signature_files(self):
         self.write_bundle(signed=True)
         self.assertEqual(4 * len(SDK_MODULES) + 1, verify_bundle(self.bundle, "0.5.0"))
+
+    def test_every_published_pom_requires_its_own_nonblank_name(self):
+        for module in (*SDK_MODULES, "parent"):
+            for blank in (False, True):
+                with self.subTest(module=module, blank=blank):
+                    self.write_bundle(unnamed_module=module, blank_name=blank)
+                    with self.assertRaisesRegex(SystemExit, "missing Central metadata: name"):
+                        verify_bundle(self.bundle, "0.5.0", unsigned=True)
 
     def test_wrong_effective_group_or_parent_coordinates_are_rejected(self):
         for options in ({"group_id": "com.unrelated"}, {"library_group_id": "com.unrelated"}, {"group_id": "com.unrelated", "library_group_id": "com.pipelogiq"}, {"group_id": "io.pipelogiq"}, {"library_group_id": "io.pipelogiq"}, {"group_id": "io.pipelogiq", "library_group_id": "com.pipelogiq"}, {"parent_artifact_id": "unrelated-parent"}, {"parent_version": "0.4.0"}):
