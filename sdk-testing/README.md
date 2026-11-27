@@ -1,6 +1,6 @@
 # Deterministic agent testing
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-testing:0.5.0`; normally use Maven `test` scope. The helper depends on the agent SDK but does not require a model account, Pipelogiq server or test framework at runtime.
+Artifact: `com.pipelogiq:pipelogiq-sdk-testing:0.5.1`; normally use Maven `test` scope. The helper depends on the agent SDK but does not require a model account, Pipelogiq server or test framework at runtime.
 
 [The testing guide](../docs/testing.md#test-agent-decisions-without-a-provider) contains a complete JUnit example. [AgentHarnessExample](../examples/src/main/java/io/pipelogiq/sdk/examples/AgentHarnessExample.java) is a runnable offline example.
 

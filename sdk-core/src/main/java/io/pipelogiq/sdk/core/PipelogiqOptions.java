@@ -130,7 +130,7 @@ public final class PipelogiqOptions {
         instanceId = UUID.randomUUID().toString(),
         environment = "prod",
         rabbitMqUrl,
-        workerVersion = "0.5.0";
+        workerVersion = "0.5.1";
     private Map<String, Object> capabilities = Map.of(), metadata = Map.of();
     private Duration apiTimeout = Duration.ofSeconds(30),
         drainGracePeriod = Duration.ofSeconds(30),

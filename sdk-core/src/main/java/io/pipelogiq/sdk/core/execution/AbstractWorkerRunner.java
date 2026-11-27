@@ -102,10 +102,12 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
 
   private void run() {
     Throwable failure = null;
+    long reconnectMillis = 2000;
     try {
       while (!stopping) {
         Session session = null;
         ScheduledFuture<?> heartbeat = null;
+        long sessionStarted = System.nanoTime();
         try {
           JsonNode response = api.bootstrap(bootstrapRequest());
           session = new Session(response);
@@ -123,19 +125,17 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
           runTransport(session);
         } catch (ConfigurationException ex) {
           StageDiagnostics.transport(null, null, "worker.configuration.failed", "CONFIGURATION_ERROR", ex);
-          throw ex;
         } catch (ApiException ex) {
           StageDiagnostics.transport(null, null,
               session == null ? "worker.bootstrap.failed" : "worker.transport.failed",
               "CONTROL_PLANE_ERROR", ex);
-          if (ex.statusCode() == 400 || ex.statusCode() == 401 || ex.statusCode() == 403)
-            throw new ConfigurationException(
-                "Worker bootstrap rejected; check credentials and configuration.", ex);
         } catch (Exception ex) {
           if (!stopping)
             StageDiagnostics.transport(null, null, "worker.transport.failed", "TRANSPORT_ERROR", ex);
         } finally {
           if (session != null) {
+            if (session.ready.get() && System.nanoTime() - sessionStarted >= TimeUnit.SECONDS.toNanos(30))
+              reconnectMillis = 2000;
             if (stopping) awaitDrain(options.drainGracePeriod());
             session.valid.set(false);
             for (StageContext context : executing) context.cancel();
@@ -144,7 +144,15 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
             notifyShutdown(session);
           }
         }
-        if (!stopping) pause(Duration.ofSeconds(2));
+        if (!stopping) {
+          // A remote rejection can be caused by a dependency outage or permissions changing.
+          // Stay alive without bypassing authentication; retry until recovery or explicit stop.
+          logger.log(System.Logger.Level.WARNING, "Worker reconnecting in {0} ms", reconnectMillis);
+          long retryAt = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(reconnectMillis);
+          while (!stopping && System.nanoTime() < retryAt)
+            pause(Duration.ofMillis(100));
+          reconnectMillis = Math.min(30000, reconnectMillis * 2);
+        }
       }
     } catch (Throwable ex) {
       failure = ex;
@@ -521,7 +529,7 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
       if (session.ready.get() && session.valid.get() && !stopping) ready.complete(null);
     } catch (ApiException ex) {
       StageDiagnostics.transport(null, null, "worker.heartbeat.failed", "HEARTBEAT_ERROR", ex);
-      if (ex.statusCode() == 401) invalidate(session);
+      if (ex.statusCode() == 401 || ex.statusCode() == 403) invalidate(session);
     } catch (RuntimeException ex) {
       StageDiagnostics.transport(null, null, "worker.heartbeat.failed", "HEARTBEAT_ERROR", ex);
       /* a transient heartbeat outage does not stop processing */
@@ -539,7 +547,7 @@ public abstract class AbstractWorkerRunner implements WorkerRunner {
             .put("workerName", options.workerName())
             .put("instanceId", options.instanceId())
             .put("workerVersion", options.workerVersion())
-            .put("sdkVersion", "0.5.0")
+            .put("sdkVersion", "0.5.1")
             .put(
                 "environment",
                 options.environment() == null || options.environment().isBlank()

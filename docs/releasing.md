@@ -1,8 +1,8 @@
-# Preparing and staging Java SDK 0.5.0
+# Preparing and staging Java SDK 0.5.1
 
 For a step-by-step Russian guide covering Central registration, DNS verification, signing keys, GitHub environment setup and releasing an annotated Git tag, see [Maven Central setup and tag-based release](maven-central-setup.ru.md). The current publishing workflow requires a manual dispatch from `main` with the tag as input, followed by manual publication in Central Portal; pushing the tag triggers CI only.
 
-The parent, ten public libraries, examples, integration tests and worker diagnostics use stable `0.5.0`. Maven artifacts use group ID `com.pipelogiq`, matching the `pipelogiq.com` domain; Java packages remain `io.pipelogiq.sdk.*`. The canonical remote is `git@github.com:pipelogiq/pipelogiq-sdk-java.git`. The POM includes this repository's URL/SCM and the existing MIT copyright holder, Pipelogiq, as developer/organization metadata. No individual identity or email address is invented.
+The parent, ten public libraries, examples, integration tests and worker diagnostics use stable `0.5.1`. Maven artifacts use group ID `com.pipelogiq`, matching the `pipelogiq.com` domain; Java packages remain `io.pipelogiq.sdk.*`. The canonical remote is `git@github.com:pipelogiq/pipelogiq-sdk-java.git`. The POM includes this repository's URL/SCM and the existing MIT copyright holder, Pipelogiq, as developer/organization metadata. No individual identity or email address is invented.
 
 Release tooling is configured. Local preparation does not create a tag, upload to Central or publish a public release. Publication requires a reviewed commit on remote `main` and its matching release tag; the guards reject an unborn repository or missing remote refs.
 
@@ -21,7 +21,7 @@ python3 scripts/prepare_release.py --unsigned
 
 `release_versions.py` rejects preview/snapshot versions and mismatched parent, module, internal dependency or worker diagnostic versions. `verify-packages.py` builds two independent consumers: one covers all ten installed libraries, and one depends only on the recommended `pipelogiq-sdk` package. It requires all five consumer tests to execute, checks Java 17 bytecode and validates installed and embedded Maven metadata. Its clean builds replace module test reports; preserve reactor reports before running it. CI archives the reports first.
 
-`prepare_release.py` runs Maven `verify` with the release profile and creates a standard Central-layout ZIP under `artifacts/release-preview/0.5.0/`. It checks exactly eleven POMs and ten binary/source/Javadoc JAR sets, plus all generated checksums. `--unsigned` uses no signing credentials and produces a preview that cannot be published. Omit the flag only when signing credentials are available; the result still remains local. The release profile also sets `central.skipPublishing=true` by default, but the preview script never invokes `deploy`.
+`prepare_release.py` runs Maven `verify` with the release profile and creates a standard Central-layout ZIP under `artifacts/release-preview/0.5.1/`. It checks exactly eleven POMs and ten binary/source/Javadoc JAR sets, plus all generated checksums. `--unsigned` uses no signing credentials and produces a preview that cannot be published. Omit the flag only when signing credentials are available; the result still remains local. The release profile also sets `central.skipPublishing=true` by default, but the preview script never invokes `deploy`.
 
 The local bundle is assembled separately because Central plugin 0.11.0 skips module staging entirely when `skipPublishing=true`. That setting alone does not produce a local ZIP for this multi-module reactor.
 
@@ -58,7 +58,7 @@ tag. Check the failed deployment in Central Portal before submitting another one
 
 The following state must exist outside the checkout before staging can succeed; local builds do not prove it:
 
-1. The initial reviewed commit, `main` branch, CI configuration and annotated `v0.5.0` tag must be present on GitHub. Creating or pushing them is a separate release operation.
+1. The initial reviewed commit, `main` branch, CI configuration and annotated `v0.5.1` tag must be present on GitHub. Creating or pushing them is a separate release operation.
 2. An authorized Central account must verify ownership of the **`com.pipelogiq` namespace**. Add the Portal's verification value as a DNS TXT record at the root of **`pipelogiq.com`**, wait for it to resolve, then request verification in Central Portal. GitHub access alone does not establish ownership of this reverse-DNS namespace. Changing the POM does not register or verify the namespace.
 3. Configure the protected GitHub environment `maven-central` with reviewers and prevent self-review, then add the secrets below. The workflow token needs Actions read permission to inspect environment protection.
 4. The signing key must belong to the authorized publisher and its public key must be discoverable as required by Central. The local unsigned preview does not verify a real signing key or a remote Portal deployment.
@@ -81,4 +81,4 @@ Follow [Central publishing requirements](https://central.sonatype.org/publish/re
 
 Before the first Central publication, Maven coordinates were changed from `io.pipelogiq` to `com.pipelogiq` to match the project's domain. Earlier local packages and dated reports retain their original coordinates. Rebuild local packages and update consumer dependencies to `com.pipelogiq`; Java imports remain compatible. New Central bundles must use `com/pipelogiq/` repository paths throughout.
 
-`artifacts/releases/0.5.0` preserves the original 2026-09-17 artifacts and verification. Later repository metadata and publishing-profile changes alter POMs and package hashes; current previews are kept separately. Do not overwrite archived results or relabel preview artifacts. External dependency versions remain independent of the SDK's `0.5.0` version.
+`artifacts/releases/0.5.0` preserves the original 2026-09-17 artifacts and verification. Later repository metadata and publishing-profile changes alter POMs and package hashes; current previews are kept separately. Do not overwrite archived results or relabel preview artifacts. External dependency versions remain independent of the SDK's `0.5.1` version.

@@ -56,7 +56,7 @@ Add the test helper and your chosen test framework:
 <dependency>
   <groupId>com.pipelogiq</groupId>
   <artifactId>pipelogiq-sdk-testing</artifactId>
-  <version>0.5.0</version>
+  <version>0.5.1</version>
   <scope>test</scope>
 </dependency>
 ```

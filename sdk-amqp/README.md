@@ -1,6 +1,6 @@
 # AMQP worker
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-amqp:0.5.0`. The default [`pipelogiq-sdk`](../sdk-runtime/README.md) dependency already includes it. Select `transport: amqp` in the same [configuration](../docs/configuration.md); keep stage classes and producer code unchanged. Both the HTTP control plane and RabbitMQ must be reachable.
+Artifact: `com.pipelogiq:pipelogiq-sdk-amqp:0.5.1`. The default [`pipelogiq-sdk`](../sdk-runtime/README.md) dependency already includes it. Select `transport: amqp` in the same [configuration](../docs/configuration.md); keep stage classes and producer code unchanged. Both the HTTP control plane and RabbitMQ must be reachable.
 
 `io.pipelogiq.sdk.amqp.AmqpPipelineRunner` shares handler registration, context patches, tracing, execution leases, timeout classification, and graceful cancellation with the HTTP worker. See [worker lifecycle](../sdk-http/README.md).
 

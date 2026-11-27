@@ -341,16 +341,72 @@ class HttpPipelineRunnerTest {
     }
   }
 
-  @Test
-  void invalidCredentialsFailLifetimeAndUnlockRegistration() throws Exception {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(ints = {400, 401, 403, 500})
+  void bootstrapRejectionKeepsLifetimeAliveAndRecovers(int status) throws Exception {
     try (Fixture server = new Fixture();
         HttpPipelineRunner worker = server.worker()) {
-      server.bootstrapStatus = 401;
+      server.bootstrapStatus = status;
       worker.register("work", Void.class, () -> (input, ctx) -> StageResult.success("done"));
       var future = worker.start();
-      assertThrows(ExecutionException.class, () -> future.get(5, TimeUnit.SECONDS));
+      await(() -> server.bootstrapFailures.get() >= 1);
+      assertFalse(future.isDone());
+      assertTrue(worker.isRunning());
+      server.bootstrapStatus = 200;
+      worker.awaitReady(Duration.ofSeconds(5));
+      server.jobs.add(job(1, "work", 0));
+      await(() -> server.results.size() == 1);
+      assertTrue(server.results.get(0).path("isSuccess").asBoolean());
+      worker.stop(Duration.ofSeconds(1));
+      future.get(5, TimeUnit.SECONDS);
       worker.register("second", Void.class, () -> (input, ctx) -> StageResult.success("done"));
       assertFalse(worker.isRunning());
+    }
+  }
+
+  @Test
+  void runningWorkerSurvivesSessionLossAndRejectedRebootstrap() throws Exception {
+    try (Fixture server = new Fixture(); HttpPipelineRunner worker = server.worker()) {
+      worker.register("work", Void.class, () -> (input, ctx) -> StageResult.success("done"));
+      var lifetime = worker.start();
+      worker.awaitReady(Duration.ofSeconds(3));
+      server.bootstrapStatus = 401;
+      server.rejectHeartbeat.set(true);
+      await(() -> server.bootstrapFailures.get() >= 1);
+      assertFalse(lifetime.isDone());
+      assertTrue(worker.isRunning());
+      server.bootstrapStatus = 200;
+      server.jobs.add(job(1, "work", 0));
+      await(() -> server.results.size() == 1);
+      assertFalse(lifetime.isDone());
+    }
+  }
+
+  @Test
+  void explicitStopInterruptsReconnectBackoff() throws Exception {
+    try (Fixture server = new Fixture(); HttpPipelineRunner worker = server.worker()) {
+      server.bootstrapStatus = 503;
+      worker.register("work", Void.class, () -> (input, ctx) -> StageResult.success("done"));
+      var lifetime = worker.start();
+      await(() -> server.bootstrapFailures.get() >= 3);
+      Instant before = Instant.now();
+      worker.stop(Duration.ZERO);
+      lifetime.get(1, TimeUnit.SECONDS);
+      assertTrue(Duration.between(before, Instant.now()).toMillis() < 1500);
+      assertFalse(worker.isRunning());
+    }
+  }
+
+  @Test
+  void queueAuthorizationRejectionReconnectsWithoutEndingLifetime() throws Exception {
+    try (Fixture server = new Fixture(); HttpPipelineRunner worker = server.worker()) {
+      server.pullRejections.set(1);
+      worker.register("work", Void.class, () -> (input, ctx) -> StageResult.success("done"));
+      server.jobs.add(job(1, "work", 0));
+      var lifetime = worker.start();
+      await(() -> server.bootstraps.get() >= 2 && server.results.size() == 1);
+      assertFalse(lifetime.isDone());
+      assertTrue(worker.isRunning());
     }
   }
 
@@ -453,6 +509,8 @@ class HttpPipelineRunnerTest {
         acks = new CopyOnWriteArrayList<>();
     final List<String> events = new CopyOnWriteArrayList<>();
     final AtomicInteger bootstraps = new AtomicInteger(),
+        bootstrapFailures = new AtomicInteger(),
+        pullRejections = new AtomicInteger(),
         heartbeats = new AtomicInteger(),
         renewals = new AtomicInteger(),
         shutdowns = new AtomicInteger(),
@@ -509,8 +567,14 @@ class HttpPipelineRunnerTest {
                   .put("workerSessionToken", "session-" + serial);
           response.set("application", Json.object().put("appId", "app"));
           response.set("queues", Json.object().put("stageNextPattern", "test.{appId}.{handler}"));
-          send(request, bootstrapStatus, response);
+          int status = bootstrapStatus;
+          if (status != 200) bootstrapFailures.incrementAndGet();
+          send(request, status, response);
         } else if (path.equals("/jobs/pull")) {
+          if (pullRejections.getAndUpdate(value -> Math.max(0, value - 1)) > 0) {
+            send(request, 403, Json.object());
+            return;
+          }
           if (slowIdleQueue && body.path("queue").asText().endsWith(".idle")) {
             Thread.sleep(2000);
             send(request, 204, null);

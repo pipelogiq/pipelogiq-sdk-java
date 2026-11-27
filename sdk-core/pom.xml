@@ -1,5 +1,5 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
-<parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.0</version></parent>
+<parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.1</version></parent>
 <artifactId>pipelogiq-sdk-core</artifactId>
   <name>Pipelogiq Core SDK</name>
 <dependencies>

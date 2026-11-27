@@ -61,7 +61,7 @@ def check_environment():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tag", help="existing annotated release tag, for example v0.5.0")
+    parser.add_argument("tag", help="existing annotated release tag, for example v0.5.1")
     parser.add_argument("--github-environment", action="store_true")
     args = parser.parse_args()
     check_tag(ROOT, args.tag)

@@ -1,6 +1,6 @@
 # Default SDK facade
 
-Artifact: **`com.pipelogiq:pipelogiq-sdk:0.5.0`**. The directory is named `sdk-runtime`; `pipelogiq-sdk-runtime` is not the artifact name.
+Artifact: **`com.pipelogiq:pipelogiq-sdk:0.5.1`**. The directory is named `sdk-runtime`; `pipelogiq-sdk-runtime` is not the artifact name.
 
 Use this dependency for ordinary plain Java applications. It includes core typed operations, YAML/environment configuration and both HTTP and AMQP transports. Spring, agents, persistent agent stores and telemetry remain optional.
 

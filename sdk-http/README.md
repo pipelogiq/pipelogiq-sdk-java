@@ -1,6 +1,6 @@
 # HTTP worker
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-http:0.5.0`. The default [`pipelogiq-sdk`](../sdk-runtime/README.md) dependency already includes it. For an application worker, select `transport: http` and use the [three-call worker recipe](../docs/getting-started.md#worker-process). Keep that worker as a separate, continuously running service.
+Artifact: `com.pipelogiq:pipelogiq-sdk-http:0.5.1`. The default [`pipelogiq-sdk`](../sdk-runtime/README.md) dependency already includes it. For an application worker, select `transport: http` and use the [three-call worker recipe](../docs/getting-started.md#worker-process). Keep that worker as a separate, continuously running service.
 
 `io.pipelogiq.sdk.http.HttpPipelineRunner` uses only the Java HTTP client. It implements the same `WorkerRunner` and `HandlerRegistry` contracts as the AMQP runner.
 

@@ -1,5 +1,5 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
-<parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.0</version></parent>
+<parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.1</version></parent>
 <artifactId>pipelogiq-sdk</artifactId><name>Pipelogiq SDK</name><description>Configuration and application lifecycle for HTTP and AMQP workers.</description>
 <dependencies>
 <dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-http</artifactId><version>${project.version}</version></dependency>

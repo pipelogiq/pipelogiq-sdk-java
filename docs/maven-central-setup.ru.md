@@ -7,8 +7,8 @@
 | Домен | `pipelogiq.com` |
 | Namespace в Central и Maven `groupId` | `com.pipelogiq` |
 | GitHub | `pipelogiq/pipelogiq-sdk-java` |
-| Версия первого стабильного выпуска | `0.5.0` |
-| Аннотированный Git-тег | `v0.5.0` |
+| Версия первого стабильного выпуска | `0.5.1` |
+| Аннотированный Git-тег | `v0.5.1` |
 | Environment в GitHub | `maven-central` |
 | Workflow | `.github/workflows/publish.yml` — **Stage Java SDK in Maven Central** |
 | Java-пакеты и импорты | `io.pipelogiq.sdk.*` — менять не требуется |
@@ -147,7 +147,7 @@ gpg --armor --export-secret-keys "$PIPELOGIQ_GPG_FINGERPRINT" |
 
 ## 7. Подготовить release commit
 
-Миграция Maven-координат на `com.pipelogiq`, release-скрипты и документация уже находятся в `main`. Java package names при этом намеренно остаются `io.pipelogiq.sdk.*`. **Тег первого выпуска должен указывать на проверенный commit, в котором root POM использует `com.pipelogiq` и версию `0.5.0`.** Исторический commit `df43d7a` предшествует миграции и не подходит для тега.
+Миграция Maven-координат на `com.pipelogiq`, release-скрипты и документация уже находятся в `main`. Java package names при этом намеренно остаются `io.pipelogiq.sdk.*`. **Тег первого выпуска должен указывать на проверенный commit, в котором root POM использует `com.pipelogiq` и версию `0.5.1`.** Исторический commit `df43d7a` предшествует миграции и не подходит для тега.
 
 Все дальнейшие команды выполняются из корня `pipelogiq-sdk-java`. Начните с чистого checkout, после завершения и сохранения текущей работы:
 
@@ -158,7 +158,7 @@ git fetch origin --tags
 git status --short
 ```
 
-`git status --short` должен быть пустым. Проверьте, что root POM содержит `com.pipelogiq` и `0.5.0`, а commit присутствует в `origin/main`. Локальная проверка требует JDK 17 или 21; GitHub устанавливает JDK сам. На вашем Mac с Homebrew JDK 17 при необходимости:
+`git status --short` должен быть пустым. Проверьте, что root POM содержит `com.pipelogiq` и `0.5.1`, а commit присутствует в `origin/main`. Локальная проверка требует JDK 17 или 21; GitHub устанавливает JDK сам. На вашем Mac с Homebrew JDK 17 при необходимости:
 
 ```sh
 export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
@@ -178,33 +178,33 @@ python3 scripts/prepare_release.py --unsigned
 
 Эти команды ничего не загружают в Central. Пакетные проверки очищают предыдущие Maven targets; сохраните нужные отчёты перед следующей сборкой. CI сохраняет их автоматически. Пропущенные live-тесты инфраструктуры не считаются успешными; отдельный прогон описан в [руководстве по тестированию](testing.md). Результаты последней переработки API отделены от старого отчёта и сохранены в [проверке упрощённого SDK](ergonomics-verification.md). Фактический прогон этого release gate зафиксирован в [отчёте готовности от 8 октября 2026 года](release-readiness-2026-10-08.md).
 
-Перед выпуском пройдите [запускаемые примеры](../examples/README.md): обычный worker, создание pipeline, validation failure, повтор с тем же idempotency key, расписание и deterministic agent harness. После изменений SDK или примеров обновите Java-раздел и ZIP-архивы в соседнем `pipelogiq-landing`: `python3 scripts/build-java-downloads.py`, затем `python3 scripts/build-java-downloads.py --check` и проверки сайта. Основная зависимость в README, на сайте и в скачиваемом POM должна быть одинаковой: `com.pipelogiq:pipelogiq-sdk:0.5.0`.
+Перед выпуском пройдите [запускаемые примеры](../examples/README.md): обычный worker, создание pipeline, validation failure, повтор с тем же idempotency key, расписание и deterministic agent harness. После изменений SDK или примеров обновите Java-раздел и ZIP-архивы в соседнем `pipelogiq-landing`: `python3 scripts/build-java-downloads.py`, затем `python3 scripts/build-java-downloads.py --check` и проверки сайта. Основная зависимость в README, на сайте и в скачиваемом POM должна быть одинаковой: `com.pipelogiq:pipelogiq-sdk:0.5.1`.
 
 Также дождитесь успешного **Java SDK CI** для выбранного commit на GitHub.
 
 ## 8. Создать и отправить аннотированный тег
 
-Убедитесь, что `v0.5.0` ещё не существует:
+Убедитесь, что `v0.5.1` ещё не существует:
 
 ```sh
-git tag --list v0.5.0
-git ls-remote --tags origin 'refs/tags/v0.5.0*'
+git tag --list v0.5.1
+git ls-remote --tags origin 'refs/tags/v0.5.1*'
 ```
 
 Если вывод не пустой, сначала проверьте существующий тег; не перезаписывайте и не перемещайте его. Если тега нет и HEAD — нужный проверенный commit:
 
 ```sh
-git tag -a v0.5.0 -m "Pipelogiq Java SDK 0.5.0"
-python3 scripts/check_publication.py v0.5.0
+git tag -a v0.5.1 -m "Pipelogiq Java SDK 0.5.1"
+python3 scripts/check_publication.py v0.5.1
 ```
 
 Продолжайте только после успешной проверки:
 
 ```sh
-git push origin refs/tags/v0.5.0
+git push origin refs/tags/v0.5.1
 ```
 
-`-a` обязателен для создания annotated tag; обычный `git tag v0.5.0` не пройдёт проверку. Используйте CLI для создания тега, даже если затем оформляете GitHub Release в веб-интерфейсе. Подпись Git-тега и PGP-подписи Maven-артефактов — отдельные вещи.
+`-a` обязателен для создания annotated tag; обычный `git tag v0.5.1` не пройдёт проверку. Используйте CLI для создания тега, даже если затем оформляете GitHub Release в веб-интерфейсе. Подпись Git-тега и PGP-подписи Maven-артефактов — отдельные вещи.
 
 Push запустит **Java SDK CI**. Дождитесь успешного результата.
 
@@ -212,7 +212,7 @@ Push запустит **Java SDK CI**. Дождитесь успешного р�
 
 1. Откройте **Actions → Stage Java SDK in Maven Central → Run workflow**.
 2. В поле **Use workflow from** выберите **main**.
-3. В поле **tag** введите **v0.5.0**.
+3. В поле **tag** введите **v0.5.1**.
 4. Нажмите **Run workflow**.
 
 Эквивалентная команда для авторизованного GitHub CLI:
@@ -221,14 +221,14 @@ Push запустит **Java SDK CI**. Дождитесь успешного р�
 gh workflow run publish.yml \
   --repo pipelogiq/pipelogiq-sdk-java \
   --ref main \
-  -f tag=v0.5.0
+  -f tag=v0.5.1
 ```
 
-`--ref main` выбирает workflow, `tag=v0.5.0` выбирает исходники выпуска. Не заменяйте `--ref main` на тег: текущий workflow допускает запуск только из main. См. [gh workflow run](https://cli.github.com/manual/gh_workflow_run).
+`--ref main` выбирает workflow, `tag=v0.5.1` выбирает исходники выпуска. Не заменяйте `--ref main` на тег: текущий workflow допускает запуск только из main. См. [gh workflow run](https://cli.github.com/manual/gh_workflow_run).
 
 Workflow проверит тег и environment, зафиксирует SHA, выполнит CI на этом SHA с JDK 17 и 21 и остановится перед job **stage** для одобрения. Другой reviewer открывает запуск → **Review deployments** → выбирает **maven-central** → **Approve and deploy**.
 
-После одобрения выполняются подпись и загрузка: parent POM и десять библиотек: основной `pipelogiq-sdk`, а также `core`, `http`, `amqp`, `agent`, `redis`, `postgres`, `testing`, `spring-boot-starter`, `observability` с префиксом `pipelogiq-sdk-`. Examples и integration-tests не публикуются. Подписанный ZIP сохраняется в артефакте запуска **central-v0.5.0-signed-bundle**.
+После одобрения выполняются подпись и загрузка: parent POM и десять библиотек: основной `pipelogiq-sdk`, а также `core`, `http`, `amqp`, `agent`, `redis`, `postgres`, `testing`, `spring-boot-starter`, `observability` с префиксом `pipelogiq-sdk-`. Examples и integration-tests не публикуются. Подписанный ZIP сохраняется в артефакте запуска **central-v0.5.1-signed-bundle**.
 
 В POM установлены `autoPublish=false` и `waitUntil=validated`. Поэтому успешный workflow означает готовый проверенный deployment в Portal; публичная публикация ещё впереди. Семантика параметров описана в [Central Maven Plugin](https://central.sonatype.org/publish/publish-portal-maven/).
 
@@ -237,7 +237,7 @@ Workflow проверит тег и environment, зафиксирует SHA, в�
 Откройте **Publishing / Deployments** в [Central Portal](https://central.sonatype.com/), найдите deployment по ID из лога GitHub Actions и проверьте:
 
 - статус **VALIDATED**, отсутствие ошибок в **Validation Results**;
-- groupId **com.pipelogiq**, версия **0.5.0**;
+- groupId **com.pipelogiq**, версия **0.5.1**;
 - parent `pipelogiq-sdk-parent` и все десять библиотек;
 - POM, JAR, sources, Javadoc и подписи для соответствующих артефактов.
 
@@ -247,7 +247,7 @@ Workflow проверит тег и environment, зафиксирует SHA, в�
 
 ```sh
 curl --fail --head \
-  https://repo.maven.apache.org/maven2/com/pipelogiq/pipelogiq-sdk/0.5.0/pipelogiq-sdk-0.5.0.pom
+  https://repo.maven.apache.org/maven2/com/pipelogiq/pipelogiq-sdk/0.5.1/pipelogiq-sdk-0.5.1.pom
 ```
 
 Для проверки разрешения всех десяти библиотек без влияния текущего SDK reactor и ранее установленных локальных пакетов используйте отдельный минимальный проект и новый пустой Maven-кеш. Команда запускается из корня SDK, чтобы использовать его Maven wrapper:
@@ -269,7 +269,7 @@ for artifact in pipelogiq-sdk pipelogiq-sdk-core pipelogiq-sdk-http pipelogiq-sd
   pipelogiq-sdk-spring-boot-starter pipelogiq-sdk-observability; do
   ./mvnw -B -U -f "$PIPELOGIQ_CENTRAL_CHECK/pom.xml" \
     -Dmaven.repo.local="$PIPELOGIQ_CENTRAL_CHECK/repository" \
-    dependency:get -Dartifact="com.pipelogiq:$artifact:0.5.0" || exit 1
+    dependency:get -Dartifact="com.pipelogiq:$artifact:0.5.1" || exit 1
 done
 )
 ```
@@ -282,13 +282,13 @@ done
 <dependency>
     <groupId>com.pipelogiq</groupId>
     <artifactId>pipelogiq-sdk</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 
 ```kotlin
 repositories { mavenCentral() }
-dependencies { implementation("com.pipelogiq:pipelogiq-sdk:0.5.0") }
+dependencies { implementation("com.pipelogiq:pipelogiq-sdk:0.5.1") }
 ```
 
 ## Если шаг не проходит

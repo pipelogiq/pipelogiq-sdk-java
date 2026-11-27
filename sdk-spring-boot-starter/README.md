@@ -1,6 +1,6 @@
 # Spring Boot starter
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-spring-boot-starter:0.5.0`. Optional Spring Boot 3 integration; includes the default `pipelogiq-sdk` facade and both transports.
+Artifact: `com.pipelogiq:pipelogiq-sdk-spring-boot-starter:0.5.1`. Optional Spring Boot 3 integration; includes the default `pipelogiq-sdk` facade and both transports.
 
 The starter binds `pipelogiq.*`, provides `PipelogiqApiClient` and typed `PipelogiqClient` beans, discovers registered `StageHandler` beans and manages their worker through Spring lifecycle. Without stage beans it creates a producer-only application. `@Stage` supplies a stable name; `@Component`, `@Bean` or `@Import` supplies the actual bean.
 

@@ -1,6 +1,6 @@
 # Core API and execution contracts
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-core:0.5.0`; Java package prefix: `io.pipelogiq.sdk.core`.
+Artifact: `com.pipelogiq:pipelogiq-sdk-core:0.5.1`; Java package prefix: `io.pipelogiq.sdk.core`.
 
 Most applications should depend on [`pipelogiq-sdk`](../sdk-runtime/README.md), which includes this module, configuration and both transports. Choose core directly for a producer/protocol integration that deliberately assembles its own dependencies; core does not provide the `Pipelogiq` YAML/worker facade or an HTTP/AMQP worker implementation.
 

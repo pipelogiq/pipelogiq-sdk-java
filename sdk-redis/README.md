@@ -1,6 +1,6 @@
 # Redis agent stores
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-redis:0.5.0`. Supplies `RedisAgentSessionStore`, `RedisAgentMemoryStore` and the recommended `RedisAgentStores` pair. It is optional and uses Jedis; no Redis connection is created by adding the dependency alone.
+Artifact: `com.pipelogiq:pipelogiq-sdk-redis:0.5.1`. Supplies `RedisAgentSessionStore`, `RedisAgentMemoryStore` and the recommended `RedisAgentStores` pair. It is optional and uses Jedis; no Redis connection is created by adding the dependency alone.
 
 Use Redis when multiple agent workers or restarted workers must share history/memory. The [store integration recipe](../docs/advanced-runtime.md#shared-redis-and-postgresql-stores) shows builder attachment and lifecycle.
 

@@ -1,6 +1,6 @@
 # OpenTelemetry integration
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-observability:0.5.0`. Optional adapter; production dependencies use the OpenTelemetry API. Your application chooses, configures and closes the OpenTelemetry SDK/exporters.
+Artifact: `com.pipelogiq:pipelogiq-sdk-observability:0.5.1`. Optional adapter; production dependencies use the OpenTelemetry API. Your application chooses, configures and closes the OpenTelemetry SDK/exporters.
 
 The [complete telemetry recipe](../docs/advanced-runtime.md#export-traces-and-metrics-through-opentelemetry) includes dependencies, an OTLP/gRPC exporter factory, agent observer registration and resource ordering.
 

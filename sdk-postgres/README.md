@@ -1,6 +1,6 @@
 # PostgreSQL agent stores
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-postgres:0.5.0`. Supplies `PostgresAgentSessionStore`, `PostgresAgentMemoryStore` and the recommended `PostgresAgentStores` pair through JDBC/pgJDBC.
+Artifact: `com.pipelogiq:pipelogiq-sdk-postgres:0.5.1`. Supplies `PostgresAgentSessionStore`, `PostgresAgentMemoryStore` and the recommended `PostgresAgentStores` pair through JDBC/pgJDBC.
 
 Use PostgreSQL for agent history/memory shared across workers and restarts. Schema creation is explicit:
 

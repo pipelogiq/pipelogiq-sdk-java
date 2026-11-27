@@ -12,7 +12,7 @@ From the SDK repository root, install the local source artifacts:
 ./mvnw install
 ```
 
-This builds and installs to the local Maven repository; it does not upload packages. To use the same build on another machine, install the source there or publish through your configured artifact registry. Do not assume `0.5.0` is available from Maven Central solely because it appears in a POM.
+This builds and installs to the local Maven repository; it does not upload packages. To use the same build on another machine, install the source there or publish through your configured artifact registry. Do not assume `0.5.1` is available from Maven Central solely because it appears in a POM.
 
 For a new consumer project, use this `pom.xml`:
 
@@ -32,7 +32,7 @@ For a new consumer project, use this `pom.xml`:
     <dependency>
       <groupId>com.pipelogiq</groupId>
       <artifactId>pipelogiq-sdk</artifactId>
-      <version>0.5.0</version>
+      <version>0.5.1</version>
     </dependency>
   </dependencies>
   <build>

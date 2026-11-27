@@ -1,6 +1,6 @@
 # Java SDK documentation
 
-This guide describes the `0.5.0` source API, Java 17+ and Maven group `com.pipelogiq`. Java imports remain `io.pipelogiq.sdk.*`. Start from a local source installation until the desired artifacts have actually been published to your registry.
+This guide describes the `0.5.1` source API, Java 17+ and Maven group `com.pipelogiq`. Java imports remain `io.pipelogiq.sdk.*`. Start from a local source installation until the desired artifacts have actually been published to your registry.
 
 ## Learning path
 

@@ -2,7 +2,7 @@
 
 [Documentation index](index.md) · [Agent reference](../sdk-agent/README.md) · [Runnable examples](../examples/README.md)
 
-All examples use `com.pipelogiq` Maven coordinates at `0.5.0`; Java imports remain `io.pipelogiq.sdk.*`. The agent stays independent of Spring. Configure the runtime, tools, stores and notification channels before starting workers. Keep the worker alive for as long as it must accept work.
+All examples use `com.pipelogiq` Maven coordinates at `0.5.1`; Java imports remain `io.pipelogiq.sdk.*`. The agent stays independent of Spring. Configure the runtime, tools, stores and notification channels before starting workers. Keep the worker alive for as long as it must accept work.
 
 ## Agent construction
 
@@ -233,7 +233,7 @@ Add the optional `pipelogiq-sdk-observability` artifact. Its production dependen
 <dependency>
   <groupId>com.pipelogiq</groupId>
   <artifactId>pipelogiq-sdk-observability</artifactId>
-  <version>0.5.0</version>
+  <version>0.5.1</version>
 </dependency>
 <dependency>
   <groupId>io.opentelemetry</groupId>

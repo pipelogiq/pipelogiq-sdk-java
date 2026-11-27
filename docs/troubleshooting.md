@@ -2,9 +2,18 @@
 
 Start with the failing layer: dependency resolution, local configuration, server authentication, worker readiness, stage execution or an optional integration. A producer submission that returns an ID has accepted durable work; it does not guarantee a worker has completed it.
 
+Once started, a worker keeps its lifetime alive through control-plane and transport failures,
+including rejected bootstrap/session authentication. Reconnection retries use a 2–30 second
+exponential delay, reset after a healthy session lasts 30 seconds. Requests remain authenticated;
+invalid credentials never grant access. Fix a permanent configuration error while the worker
+waits, or stop it explicitly. Failures are reported through worker diagnostics. Initial facade
+startup still has a bounded readiness timeout: `WorkerHandle.start()` closes resources and
+throws if that timeout expires. A service manager must retry failed process startup.
+Runtime/VM errors and explicit shutdown are not dependency recovery; supervise the process too.
+
 | Symptom | Check and next action |
 | --- | --- |
-| Maven cannot resolve `com.pipelogiq:*:0.5.0` | Install this source checkout with `./mvnw install` on the consumer machine, or configure the registry where it was actually published. A local install on another machine is not a public publication. |
+| Maven cannot resolve `com.pipelogiq:*:0.5.1` | Install this source checkout with `./mvnw install` on the consumer machine, or configure the registry where it was actually published. A local install on another machine is not a public publication. |
 | Unsupported class version | Use Java 17 or newer. Build with JDK 17/21; confirm both `JAVA_HOME` and the runtime used by the launcher. |
 | YAML not found | Paths are relative to the process working directory. Use an absolute path or `classpath:pipelogiq.yml` for a packaged resource. |
 | Unknown/duplicate property or unresolved placeholder | Use the [configuration table](configuration.md). Standalone YAML accepts only `pipelogiq`; `auto-startup` belongs only to Spring. Set all required environment values before startup. |

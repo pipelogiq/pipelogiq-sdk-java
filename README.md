@@ -1,6 +1,6 @@
 # Pipelogiq Java SDK
 
-Build durable pipelines, workers, schedules and agents on Java 17+. Current source version: **0.5.0**. Maven coordinates use `com.pipelogiq`; Java packages use `io.pipelogiq.sdk`.
+Build durable pipelines, workers, schedules and agents on Java 17+. Current source version: **0.5.1**. Maven coordinates use `com.pipelogiq`; Java packages use `io.pipelogiq.sdk`.
 
 ## Start here
 
@@ -10,7 +10,7 @@ Install from this checkout with JDK 17 or 21 and `./mvnw install`. This installs
 <dependency>
   <groupId>com.pipelogiq</groupId>
   <artifactId>pipelogiq-sdk</artifactId>
-  <version>0.5.0</version>
+  <version>0.5.1</version>
 </dependency>
 ```
 
@@ -79,7 +79,7 @@ The [documentation index](docs/index.md) provides a learning path and task recip
 
 Use the first row for an ordinary application. Add optional integrations only when needed.
 
-| Artifact under `com.pipelogiq`, version `0.5.0` | Purpose |
+| Artifact under `com.pipelogiq`, version `0.5.1` | Purpose |
 | --- | --- |
 | [pipelogiq-sdk](sdk-runtime/README.md) | Recommended facade: YAML/env configuration, worker lifecycle, typed client, HTTP and AMQP |
 | [pipelogiq-sdk-spring-boot-starter](sdk-spring-boot-starter/README.md) | Spring Boot 3 client beans, stage discovery and invocation scopes |

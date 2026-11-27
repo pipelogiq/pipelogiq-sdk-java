@@ -12,7 +12,7 @@ This repository contains the Java 17+ Pipelogiq SDK. The parent Maven reactor co
 
 ## Releases and repository hygiene
 
-- Current release: `0.5.0`. Keep parent/module versions, SDK dependencies, worker diagnostics and current documentation consistent. Preserve historical preview evidence and external dependency versions.
+- Current release: `0.5.1`. Keep parent/module versions, SDK dependencies, worker diagnostics and current documentation consistent. Preserve historical preview evidence and external dependency versions.
 - Follow `docs/releasing.md`. Local bundle preparation never uploads by default. Central staging requires a clean, committed, matching release tag, passing CI and the protected publishing environment.
 - Do not commit generated `target`, `artifacts`, key files, Maven credential settings, private environment files or logs. Use environment secrets for publishing/signing credentials.
 - Run `python3 scripts/check-repository.py` before preparing changes; the installed pre-commit hook validates staged content. Do not bypass the checks.

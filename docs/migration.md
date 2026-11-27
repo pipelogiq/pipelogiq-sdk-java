@@ -6,7 +6,7 @@ The Java SDK preserves Pipelogiq server and persisted-store contracts while usin
 
 Existing `PipelogiqOptions`, `PipelogiqApiClient`, `PipelineBuilder`, `ScheduleBuilder` and transport runners remain available. Adopt the facade incrementally:
 
-| Existing integration | Recommended 0.5.0 entry |
+| Existing integration | Recommended 0.5.1 entry |
 | --- | --- |
 | Construct transport, start, await readiness, install shutdown hook | `Pipelogiq.worker().config(...).stages(...).run()` for a standalone process |
 | Application-managed runner lifetime | Move handlers into a dedicated worker process and use `.run()`; use the Spring starter for a dedicated Spring worker service |
@@ -24,7 +24,7 @@ The default agent now retains conversation history across pipelines with the sam
 
 Typed draft inputs are Java values serialized by the SDK. If older builder code passes already serialized JSON strings, replace them with the intended DTO/value when moving to typed drafts. The low-level wire builder remains available for integrations that deliberately handle serialized input.
 
-Maven coordinates are `com.pipelogiq:*:0.5.0`; Java packages remain `io.pipelogiq.sdk.*`. The normal umbrella artifact is `pipelogiq-sdk`, supplied by the repository's `sdk-runtime` directory. Local installation and remote publication are separate steps.
+Maven coordinates are `com.pipelogiq:*:0.5.1`; Java packages remain `io.pipelogiq.sdk.*`. The normal umbrella artifact is `pipelogiq-sdk`, supplied by the repository's `sdk-runtime` directory. Local installation and remote publication are separate steps.
 
 ## From .NET
 

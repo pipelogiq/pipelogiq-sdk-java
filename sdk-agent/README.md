@@ -1,6 +1,6 @@
 # Agent SDK reference
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-agent:0.5.0`. Add it alongside the [default SDK facade](../sdk-runtime/README.md). The runtime is independent of Spring and registers the same six wire handlers as .NET: orchestrator, thinker, tool, confirmation, critic and responder.
+Artifact: `com.pipelogiq:pipelogiq-sdk-agent:0.5.1`. Add it alongside the [default SDK facade](../sdk-runtime/README.md). The runtime is independent of Spring and registers the same six wire handlers as .NET: orchestrator, thinker, tool, confirmation, critic and responder.
 
 Start with the [complete agent worker](../docs/advanced-runtime.md#agent-construction), [provider-backed examples](../examples/README.md) or [offline deterministic example](../examples/src/main/java/io/pipelogiq/sdk/examples/AgentHarnessExample.java). The worker owns the agent configuration, credentials, tools and stores. A producer submits `OrchestratorInput`; the runtime adds subsequent stages, validates parameters, executes tools, persists context and produces the final answer.
 

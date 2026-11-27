@@ -18,7 +18,7 @@ Start with the orders worker and producer as two separate processes. Keep that b
 
 Use JDK 17 or 21. `java -version` and the Maven wrapper must use the intended JDK. The wrapper downloads Maven automatically. For server-backed recipes you also need a running Pipelogiq API and an application API key. Start the adjacent [SDK Lab](../../pipelogiq-sdk-lab/README.md) if using this development workspace; otherwise use your own server.
 
-Build from the **repository root**. `install` copies packages to your local Maven repository; it does not publish to Maven Central. The examples module has optional dependencies so all recipes compile together. An ordinary plain worker needs only `com.pipelogiq:pipelogiq-sdk:0.5.0`.
+Build from the **repository root**. `install` copies packages to your local Maven repository; it does not publish to Maven Central. The examples module has optional dependencies so all recipes compile together. An ordinary plain worker needs only `com.pipelogiq:pipelogiq-sdk:0.5.1`.
 
 macOS / Linux, bash or zsh:
 

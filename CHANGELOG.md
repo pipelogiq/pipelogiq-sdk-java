@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 — 2026-11-27
+
+- Keep HTTP/AMQP worker lifetimes alive after remote bootstrap, authentication and transport failures. Reconnect with a bounded 2–30 second exponential delay instead of terminating the worker.
+- Rebootstrap rejected heartbeat sessions on HTTP 401/403 without bypassing authentication.
+- Preserve explicit shutdown during reconnect backoff and bounded initial startup readiness.
+- Add recovery regressions for rejected bootstrap, expired sessions, queue authorization and shutdown.
+
 ## 0.5.0 — 2026-09-17
 
 The first stable Java SDK version, with ten Maven libraries targeting Java 17+. This change prepares local release packages; it does not publish them to Maven Central.

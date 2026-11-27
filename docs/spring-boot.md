@@ -6,7 +6,7 @@ The optional `pipelogiq-sdk-spring-boot-starter` integrates a dedicated worker s
 <dependency>
   <groupId>com.pipelogiq</groupId>
   <artifactId>pipelogiq-sdk-spring-boot-starter</artifactId>
-  <version>0.5.0</version>
+  <version>0.5.1</version>
 </dependency>
 ```
 
