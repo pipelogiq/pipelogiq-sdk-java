@@ -1,6 +1,30 @@
-# Agent SDK reference
+# Agent SDK reference (`com.pipelogiq:pipelogiq-sdk-agent`)
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-agent:0.5.1`. Add it alongside the [default SDK facade](../sdk-runtime/README.md). The runtime is independent of Spring and registers the same six wire handlers as .NET: orchestrator, thinker, tool, confirmation, critic and responder.
+Artifact: **`com.pipelogiq:pipelogiq-sdk-agent:0.5.1`** on [Maven Central](https://central.sonatype.com/artifact/com.pipelogiq/pipelogiq-sdk-agent). Add it alongside the [default SDK facade](../sdk-runtime/README.md). Documented minimum server: `v0.5.0` with migrations; tested with Community server `v0.5.2`. Licensed under the [MIT License](../LICENSE).
+
+```xml
+<dependency>
+  <groupId>com.pipelogiq</groupId>
+  <artifactId>pipelogiq-sdk-agent</artifactId>
+  <version>0.5.1</version>
+</dependency>
+```
+
+The runtime is independent of Spring and registers the same six wire handlers as .NET: orchestrator, thinker, tool, confirmation, critic and responder.
+
+```java
+var agent = AgentRuntime.builder()
+    .react()
+    .provider(Provider.OPENAI, System.getenv("AGENT_MODEL"), System.getenv("AGENT_API_KEY"))
+    .tool(new ToolDefinition("service_status", "Read service status").mutating(false),
+        (params, ctx) -> NativeTool.Output.success(Map.of("status", "ready")))
+    .build();
+
+Pipelogiq.worker()
+    .config("pipelogiq.yml")
+    .configure(worker -> agent.registerHandlers(worker.registry()))
+    .run();
+```
 
 Start with the [complete agent worker](../docs/advanced-runtime.md#agent-construction), [provider-backed examples](../examples/README.md) or [offline deterministic example](../examples/src/main/java/io/pipelogiq/sdk/examples/AgentHarnessExample.java). The worker owns the agent configuration, credentials, tools and stores. A producer submits `OrchestratorInput`; the runtime adds subsequent stages, validates parameters, executes tools, persists context and produces the final answer.
 

@@ -1,6 +1,6 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
 <parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.1</version></parent>
-<artifactId>pipelogiq-sdk-spring-boot-starter</artifactId><name>Pipelogiq Spring Boot Starter</name><description>Configuration binding, stage beans and managed worker lifecycle for Spring Boot.</description>
+<artifactId>pipelogiq-sdk-spring-boot-starter</artifactId><name>Pipelogiq Java SDK Spring Boot Starter</name><description>Spring Boot 3 starter for Pipelogiq: property binding, PipelogiqClient bean, stage bean discovery, PipelogiqStageScope, and managed worker lifecycle.</description><url>https://github.com/pipelogiq/pipelogiq-sdk-java/tree/main/sdk-spring-boot-starter</url>
 <dependencies>
 <dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk</artifactId><version>${project.version}</version></dependency>
 <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-autoconfigure</artifactId><version>3.5.16</version></dependency>

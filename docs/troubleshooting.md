@@ -13,13 +13,13 @@ Runtime/VM errors and explicit shutdown are not dependency recovery; supervise t
 
 | Symptom | Check and next action |
 | --- | --- |
-| Maven cannot resolve `com.pipelogiq:*:0.5.1` | Install this source checkout with `./mvnw install` on the consumer machine, or configure the registry where it was actually published. A local install on another machine is not a public publication. |
+| Maven cannot resolve `com.pipelogiq:*:0.5.1` | Verify Maven Central (`https://repo.maven.apache.org/maven2/com/pipelogiq/`) is reachable and not blocked by a mirror/proxy, or run `./mvnw install` from a source checkout for offline environments. |
 | Unsupported class version | Use Java 17 or newer. Build with JDK 17/21; confirm both `JAVA_HOME` and the runtime used by the launcher. |
 | YAML not found | Paths are relative to the process working directory. Use an absolute path or `classpath:pipelogiq.yml` for a packaged resource. |
 | Unknown/duplicate property or unresolved placeholder | Use the [configuration table](configuration.md). Standalone YAML accepts only `pipelogiq`; `auto-startup` belongs only to Spring. Set all required environment values before startup. |
 | Environment value unexpectedly wins | Standalone precedence is defaults → file → explicit environment overrides. Spring uses its own property-source precedence. |
 | API 401/403 | Check server URL, application key and application permissions. A worker-session token is not a replacement for the application's API key. Do not include keys in diagnostic logs. |
-| Worker startup/readiness times out | Check API reachability first, then broker reachability for AMQP; check startup timeout and server health. A successful local build does not start the server. |
+| Worker startup/readiness times out | Check API reachability first, then broker reachability for AMQP; check startup timeout and server health. Against the server's pre-built `make compose-latest-up` registry stack, RabbitMQ stays private on the `pipelogiq` Docker network — keep `transport: http` from the host, run the AMQP worker on `--network pipelogiq` (`PIPELOGIQ_API_URL=http://pipelogiq-app:8081`), or use `make compose-up` locally with `PIPELOGIQ_RABBITMQ_URL=amqp://guest:guest@localhost:5672/`. A successful local build does not start the server. |
 | AMQP connected but degraded | Server-owned handler queues may not exist before first dispatch. Check registered handler names and heartbeat subscription metadata. Do not provision competing queue definitions to hide mismatches. |
 | Pipeline stays pending | Ensure a live worker uses the same application and exact handler wire names. `@Stage` alone does not create a plain worker or a Spring bean. |
 | Duplicate handler error | Remove overlapping `.stages`, explicit factories or Spring beans for the same wire name; name distinct contracts explicitly. |

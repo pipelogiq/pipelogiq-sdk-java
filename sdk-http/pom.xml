@@ -3,7 +3,9 @@
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.1</version></parent>
   <artifactId>pipelogiq-sdk-http</artifactId>
-  <name>Pipelogiq HTTP SDK</name>
+  <name>Pipelogiq Java SDK HTTP Transport</name>
+  <description>HTTP worker transport for Pipelogiq (HttpPipelineRunner): pull stage jobs, manage execution leases, and report results over HTTP without a RabbitMQ client dependency.</description>
+  <url>https://github.com/pipelogiq/pipelogiq-sdk-java/tree/main/sdk-http</url>
   <dependencies>
     <dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-core</artifactId><version>${project.version}</version></dependency>
 

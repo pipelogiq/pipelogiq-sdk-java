@@ -2,7 +2,9 @@
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.1</version></parent>
   <artifactId>pipelogiq-sdk-redis</artifactId>
-  <name>Pipelogiq Redis SDK</name>
+  <name>Pipelogiq Java SDK Redis Stores</name>
+  <description>Optional Redis-backed AgentSessionStore and AgentMemoryStore for multi-instance Pipelogiq Java AI agent deployments.</description>
+  <url>https://github.com/pipelogiq/pipelogiq-sdk-java/tree/main/sdk-redis</url>
   <dependencies>
     <dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-agent</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>redis.clients</groupId><artifactId>jedis</artifactId></dependency>
