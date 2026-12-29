@@ -1,6 +1,14 @@
-# Redis agent stores
+# Redis agent stores (`com.pipelogiq:pipelogiq-sdk-redis`)
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-redis:0.5.1`. Supplies `RedisAgentSessionStore`, `RedisAgentMemoryStore` and the recommended `RedisAgentStores` pair. It is optional and uses Jedis; no Redis connection is created by adding the dependency alone.
+Artifact: **`com.pipelogiq:pipelogiq-sdk-redis:0.5.1`** on [Maven Central](https://central.sonatype.com/artifact/com.pipelogiq/pipelogiq-sdk-redis). Supplies `RedisAgentSessionStore`, `RedisAgentMemoryStore` and the recommended `RedisAgentStores` pair. Optional (uses Jedis; no Redis connection is created by adding the dependency alone). Licensed under the [MIT License](../LICENSE).
+
+```xml
+<dependency>
+  <groupId>com.pipelogiq</groupId>
+  <artifactId>pipelogiq-sdk-redis</artifactId>
+  <version>0.5.1</version>
+</dependency>
+```
 
 Use Redis when multiple agent workers or restarted workers must share history/memory. The [store integration recipe](../docs/advanced-runtime.md#shared-redis-and-postgresql-stores) shows builder attachment and lifecycle.
 

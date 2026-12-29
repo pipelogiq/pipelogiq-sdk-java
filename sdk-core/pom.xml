@@ -1,7 +1,9 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
 <parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.1</version></parent>
 <artifactId>pipelogiq-sdk-core</artifactId>
-  <name>Pipelogiq Core SDK</name>
+  <name>Pipelogiq Java SDK Core</name>
+  <description>Transport-agnostic core of the Pipelogiq Java SDK: stage handler contracts, typed and low-level API clients, and pipeline and schedule builders without a worker transport.</description>
+  <url>https://github.com/pipelogiq/pipelogiq-sdk-java/tree/main/sdk-core</url>
 <dependencies>
 <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId></dependency>
 <dependency><groupId>com.fasterxml.jackson.datatype</groupId><artifactId>jackson-datatype-jsr310</artifactId></dependency>

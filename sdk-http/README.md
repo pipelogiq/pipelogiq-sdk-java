@@ -1,6 +1,47 @@
-# HTTP worker
+# HTTP worker (`com.pipelogiq:pipelogiq-sdk-http`)
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-http:0.5.1`. The default [`pipelogiq-sdk`](../sdk-runtime/README.md) dependency already includes it. For an application worker, select `transport: http` and use the [three-call worker recipe](../docs/getting-started.md#worker-process). Keep that worker as a separate, continuously running service.
+Artifact: **`com.pipelogiq:pipelogiq-sdk-http:0.5.1`** on [Maven Central](https://central.sonatype.com/artifact/com.pipelogiq/pipelogiq-sdk-http). Documented minimum server: `v0.5.0` with migrations; tested with Community server `v0.5.2`. Licensed under the [MIT License](../LICENSE).
+
+The default [`pipelogiq-sdk`](../sdk-runtime/README.md) dependency already includes it. Use `pipelogiq-sdk-http` directly only when assembling a minimal worker with **no `amqp-client` (RabbitMQ) dependency**:
+
+```xml
+<dependency>
+  <groupId>com.pipelogiq</groupId>
+  <artifactId>pipelogiq-sdk-http</artifactId>
+  <version>0.5.1</version>
+</dependency>
+```
+
+Minimal direct HTTP runner example using `Order`, `ValidateOrder`, and `RecordOrder` from [getting started](../docs/getting-started.md#input-and-stages) (no `pipelogiq-sdk` facade dependency required; for ordinary applications, prefer `Pipelogiq.worker()` in [getting started](../docs/getting-started.md#worker-process)):
+
+```java
+import java.time.Duration;
+
+var options = PipelogiqOptions.builder()
+    .apiUrl(System.getenv("PIPELOGIQ_API_URL"))
+    .apiKey(System.getenv("PIPELOGIQ_API_KEY"))
+    .workerName("http-worker")
+    .build();
+try (var runner = new HttpPipelineRunner(options)) {
+  runner.registry().register(ValidateOrder.class);
+  runner.registry().register(RecordOrder.class);
+  var shutdown = new Thread(() -> runner.stop(Duration.ofSeconds(10)), "pipelogiq-shutdown");
+  Runtime.getRuntime().addShutdownHook(shutdown);
+  try {
+    var lifetime = runner.start();
+    runner.awaitReady(Duration.ofSeconds(30));
+    lifetime.get();
+  } finally {
+    try {
+      Runtime.getRuntime().removeShutdownHook(shutdown);
+    } catch (IllegalStateException ignored) {
+      // JVM shutdown is already in progress.
+    }
+  }
+}
+```
+
+`start()` returns the worker lifetime future immediately on a background daemon thread; awaiting `awaitReady(...)` verifies initial bootstrap and heartbeat within 30 seconds, and `lifetime.get()` keeps the runner alive inside the `try`-with-resources scope to process jobs submitted after startup. Send `Ctrl+C` / `SIGTERM` to invoke `runner.stop(...)`, which stops intake, drains in-flight work, completes `lifetime`, and lets `try`-with-resources close the runner cleanly.
 
 `io.pipelogiq.sdk.http.HttpPipelineRunner` uses only the Java HTTP client. It implements the same `WorkerRunner` and `HandlerRegistry` contracts as the AMQP runner.
 

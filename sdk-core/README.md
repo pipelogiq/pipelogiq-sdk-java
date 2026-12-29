@@ -1,6 +1,14 @@
-# Core API and execution contracts
+# Core API and execution contracts (`com.pipelogiq:pipelogiq-sdk-core`)
 
-Artifact: `com.pipelogiq:pipelogiq-sdk-core:0.5.1`; Java package prefix: `io.pipelogiq.sdk.core`.
+Artifact: **`com.pipelogiq:pipelogiq-sdk-core:0.5.1`** on [Maven Central](https://central.sonatype.com/artifact/com.pipelogiq/pipelogiq-sdk-core); Java package prefix: `io.pipelogiq.sdk.core`. Documented minimum server: `v0.5.0` with migrations; tested with Community server `v0.5.2`. Licensed under the [MIT License](../LICENSE).
+
+```xml
+<dependency>
+  <groupId>com.pipelogiq</groupId>
+  <artifactId>pipelogiq-sdk-core</artifactId>
+  <version>0.5.1</version>
+</dependency>
+```
 
 Most applications should depend on [`pipelogiq-sdk`](../sdk-runtime/README.md), which includes this module, configuration and both transports. Choose core directly for a producer/protocol integration that deliberately assembles its own dependencies; core does not provide the `Pipelogiq` YAML/worker facade or an HTTP/AMQP worker implementation.
 

@@ -2,8 +2,9 @@
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.1</version></parent>
   <artifactId>pipelogiq-sdk-observability</artifactId>
-  <name>Pipelogiq OpenTelemetry integration</name>
-  <description>Optional OpenTelemetry trace propagation, worker spans and agent metrics for Pipelogiq.</description>
+  <name>Pipelogiq Java SDK OpenTelemetry Integration</name>
+  <description>Optional OpenTelemetry trace propagation, pipelogiq.stage worker spans, and AI agent metrics for Pipelogiq.</description>
+  <url>https://github.com/pipelogiq/pipelogiq-sdk-java/tree/main/sdk-observability</url>
   <properties><opentelemetry.version>1.66.0</opentelemetry.version></properties>
   <dependencies>
     <dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-agent</artifactId><version>${project.version}</version></dependency>

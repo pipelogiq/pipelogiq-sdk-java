@@ -2,7 +2,9 @@
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.1</version></parent>
   <artifactId>pipelogiq-sdk-postgres</artifactId>
-  <name>Pipelogiq PostgreSQL SDK</name>
+  <name>Pipelogiq Java SDK PostgreSQL Stores</name>
+  <description>Optional PostgreSQL-backed AgentSessionStore and AgentMemoryStore for durable multi-instance Pipelogiq Java AI agent deployments.</description>
+  <url>https://github.com/pipelogiq/pipelogiq-sdk-java/tree/main/sdk-postgres</url>
   <dependencies>
     <dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-agent</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></dependency>

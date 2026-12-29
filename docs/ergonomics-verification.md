@@ -8,14 +8,14 @@ No commit, tag, push or registry upload was performed. The older [0.5.0 report](
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| Final clean reactor with real Lab on JDK 17 | **245 passed**, no errors or skips | [Summary and XML](../artifacts/lab-751210796c1a/), [log](../artifacts/ergonomics-2026-09-22/lab-jdk17-final.log) |
-| Final clean reactor with real Lab on JDK 21 | **245 passed**, no errors or skips | [Summary and XML](../artifacts/lab-0f9cb6acf138/), [log](../artifacts/ergonomics-2026-09-22/lab-jdk21-final.log) |
-| Two earlier consecutive Lab passes on JDK 21 | **241 passed per pass**, no errors or skips; before adding the final review regressions and Spring Lab tests | [Archived results](../artifacts/lab-3c6f2065ff14/) |
-| Final JDK 21 `clean verify` without Lab environment | **221 passed, 18 infrastructure-gated skipped**, no failures/errors | [Reports](../artifacts/ergonomics-2026-09-22/jdk21-reports/), [log](../artifacts/ergonomics-2026-09-22/jdk21-verify.log) |
-| Independent consumers on JDK 17 and 21 | **5 passed on each JDK**; ten installed binary/source libraries and eleven POMs checked | [Manifest](../artifacts/ergonomics-2026-09-22/package-verification.json), [log](../artifacts/ergonomics-2026-09-22/package-verification.log) |
-| .NET → Java → .NET store exchange | **2 Java tests plus .NET assertions passed**, real Redis and PostgreSQL | [Log](../artifacts/ergonomics-2026-09-22/cross-language.log) |
-| Release/verification/repository scripts | **37 Python tests passed** | [Log](../artifacts/ergonomics-2026-09-22/python-tests.log) |
-| Unsigned local Central-format bundle | **41 artifacts**, checksums validated: ten binary/source/Javadoc sets and eleven POMs | [Bundle](../artifacts/release-preview/0.5.0/pipelogiq-sdk-0.5.0.zip), [build log](../artifacts/ergonomics-2026-09-22/bundle-build.log) |
+| Final clean reactor with real Lab on JDK 17 | **245 passed**, no errors or skips | Summary and XML (local path `../artifacts/lab-751210796c1a/`), log (local path `../artifacts/ergonomics-2026-09-22/lab-jdk17-final.log`) |
+| Final clean reactor with real Lab on JDK 21 | **245 passed**, no errors or skips | Summary and XML (local path `../artifacts/lab-0f9cb6acf138/`), log (local path `../artifacts/ergonomics-2026-09-22/lab-jdk21-final.log`) |
+| Two earlier consecutive Lab passes on JDK 21 | **241 passed per pass**, no errors or skips; before adding the final review regressions and Spring Lab tests | Archived results (local path `../artifacts/lab-3c6f2065ff14/`) |
+| Final JDK 21 `clean verify` without Lab environment | **221 passed, 18 infrastructure-gated skipped**, no failures/errors | Reports (local path `../artifacts/ergonomics-2026-09-22/jdk21-reports/`), log (local path `../artifacts/ergonomics-2026-09-22/jdk21-verify.log`) |
+| Independent consumers on JDK 17 and 21 | **5 passed on each JDK**; ten installed binary/source libraries and eleven POMs checked | Manifest (local path `../artifacts/ergonomics-2026-09-22/package-verification.json`), log (local path `../artifacts/ergonomics-2026-09-22/package-verification.log`) |
+| .NET → Java → .NET store exchange | **2 Java tests plus .NET assertions passed**, real Redis and PostgreSQL | Log (local path `../artifacts/ergonomics-2026-09-22/cross-language.log`) |
+| Release/verification/repository scripts | **37 Python tests passed** | Log (local path `../artifacts/ergonomics-2026-09-22/python-tests.log`) |
+| Unsigned local Central-format bundle | **41 artifacts**, checksums validated: ten binary/source/Javadoc sets and eleven POMs | Bundle (local path `../artifacts/release-preview/0.5.0/pipelogiq-sdk-0.5.0.zip`), build log (local path `../artifacts/ergonomics-2026-09-22/bundle-build.log`) |
 
 The two store interop tests are intentionally excluded from the ordinary Lab runner and executed by the separate cross-language process. Skipped infrastructure tests in an unconfigured build are not counted as successful tests. Maven operations ran sequentially. Repository hygiene, the redacted source secret scan and `git diff --check` passed.
 
@@ -47,7 +47,7 @@ python3 scripts/check-repository.py
 python3 scripts/check-secrets.py
 ```
 
-The [machine-readable summary](../artifacts/ergonomics-2026-09-22/summary.json) records the source fingerprint and per-run results. Source fingerprint covers 194 eligible Java/POM/runtime-resource files, sorted by repository-relative path; each path and content are separated by zero bytes:
+The machine-readable summary (local path `../artifacts/ergonomics-2026-09-22/summary.json`) records the source fingerprint and per-run results. Source fingerprint covers 194 eligible Java/POM/runtime-resource files, sorted by repository-relative path; each path and content are separated by zero bytes:
 
 ```text
 f02a3747deefd82faa9a5fc90a5223aaab11204dfe0448c1e135e0f630908b2a

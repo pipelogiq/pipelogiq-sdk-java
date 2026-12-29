@@ -1,8 +1,16 @@
-# Default SDK facade
+# Default SDK facade (`com.pipelogiq:pipelogiq-sdk`)
 
-Artifact: **`com.pipelogiq:pipelogiq-sdk:0.5.1`**. The directory is named `sdk-runtime`; `pipelogiq-sdk-runtime` is not the artifact name.
+Artifact: **`com.pipelogiq:pipelogiq-sdk:0.5.1`** on [Maven Central](https://central.sonatype.com/artifact/com.pipelogiq/pipelogiq-sdk). The source directory is named `sdk-runtime`; `pipelogiq-sdk-runtime` is not the artifact name.
 
-Use this dependency for ordinary plain Java applications. It includes core typed operations, YAML/environment configuration and both HTTP and AMQP transports. Spring, agents, persistent agent stores and telemetry remain optional.
+```xml
+<dependency>
+  <groupId>com.pipelogiq</groupId>
+  <artifactId>pipelogiq-sdk</artifactId>
+  <version>0.5.1</version>
+</dependency>
+```
+
+Use this dependency for ordinary plain Java 17+ applications. It includes core typed operations, YAML/environment configuration, and both HTTP (default) and AMQP transports. Documented minimum server: `v0.5.0` with migrations; tested with Community server `v0.5.2`. Spring, agents, persistent agent stores, and telemetry remain optional. Licensed under the [MIT License](../LICENSE).
 
 ```java
 import io.pipelogiq.sdk.Pipelogiq;

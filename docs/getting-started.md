@@ -4,15 +4,9 @@ This example has two processes: a continuously running worker service executes s
 
 ## Prerequisites and dependency
 
-Use JDK 17 or 21, Maven, a reachable Pipelogiq server and an application API key issued by that server. The repository targets Java 17 bytecode. HTTP transport needs no direct RabbitMQ connection from the application.
+Use JDK 17 or 21, Maven 3.9+, a reachable Pipelogiq server (documented minimum `v0.5.0` with migrations; tested combination Community server `v0.5.2` with SDK `0.5.1`), and an application API key issued by that server. The repository targets Java 17 bytecode. HTTP transport needs no direct RabbitMQ connection from the application.
 
-From the SDK repository root, install the local source artifacts:
-
-```sh
-./mvnw install
-```
-
-This builds and installs to the local Maven repository; it does not upload packages. To use the same build on another machine, install the source there or publish through your configured artifact registry. Do not assume `0.5.1` is available from Maven Central solely because it appears in a POM.
+Version **`0.5.1`** is published on [Maven Central](https://repo.maven.apache.org/maven2/com/pipelogiq/pipelogiq-sdk/) — a consumer project can restore it directly without cloning this repository.
 
 For a new consumer project, use this `pom.xml`:
 
@@ -46,6 +40,8 @@ For a new consumer project, use this `pom.xml`:
   </build>
 </project>
 ```
+
+**Building from source (optional)** — For local changes, run `./mvnw install` from the SDK repository root. The wrapper, plugins and third-party dependencies must be available before an offline build. Use `./mvnw -o install` only after priming the cache.
 
 Alternatively run the repository's [examples module](../examples/README.md), which contains the maintained, compilable applications. Its shortest producer is [CreateOrder.java](../examples/src/main/java/io/pipelogiq/sdk/examples/CreateOrder.java); the cookbook adds argument-driven inspection, retries, independent contracts and schedule management.
 

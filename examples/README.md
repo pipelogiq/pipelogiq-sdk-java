@@ -16,7 +16,7 @@ Start with the orders worker and producer as two separate processes. Keep that b
 
 ## Build and terminal setup
 
-Use JDK 17 or 21. `java -version` and the Maven wrapper must use the intended JDK. The wrapper downloads Maven automatically. For server-backed recipes you also need a running Pipelogiq API and an application API key. Start the adjacent [SDK Lab](../../pipelogiq-sdk-lab/README.md) if using this development workspace; otherwise use your own server.
+Use JDK 17 or 21. `java -version` and the Maven wrapper must use the intended JDK. The wrapper downloads Maven automatically. For server-backed recipes you also need a running Pipelogiq API and an application API key. Use the [server quickstart](https://github.com/pipelogiq/pipelogiq/blob/main/docs/quickstart.md) or an existing disposable SDK Lab installation.
 
 Build from the **repository root**. `install` copies packages to your local Maven repository; it does not publish to Maven Central. The examples module has optional dependencies so all recipes compile together. An ordinary plain worker needs only `com.pipelogiq:pipelogiq-sdk:0.5.1`.
 
@@ -186,7 +186,7 @@ example ScheduleExample get demo-weekdays
 
 Cron has **five fields**, not Quartz's seconds field. The optional time zone defaults to UTC. `interval` is in whole seconds with a minimum of 10. `once` schedules a single run the given number of seconds from now and is archived after firing. `apply()` upserts an application-scoped name; use separate names for these three recipes.
 
-Each create/get command prints `Schedule <name>: ACTIVE, kind=<kind>, next=<time>`. Every tick creates a new pipeline. Recurring schedules remain active until you pause or archive them; the example worker records context only.
+Each create/get command prints `Schedule <name>: ACTIVE, kind=<kind>, next=<time>`. A run with outcome `Created` has its own pipeline. Server `v0.5.2` skips automatic ticks with `NoWorker` when the application has no live worker. Recurring schedules remain active until you pause or archive them; the example worker records context only.
 
 Manage an existing definition:
 

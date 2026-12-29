@@ -31,7 +31,7 @@ CI runs the version/repository/secret gates, Python regressions, clean reactor t
 
 Follow the [documentation index](index.md) and run the [complete examples](../examples/README.md) before making a release available. Check the simple worker, typed producer, validation failure, idempotency replay, schedule cleanup and deterministic agent harness. A source version is not proof that the same coordinates are downloadable from Central.
 
-The companion `pipelogiq-landing` repository publishes Java guides and downloadable source/example ZIPs. After SDK source, examples or documentation change, run its `python3 scripts/build-java-downloads.py`, then its `--check` mode, website build and site checks. Compile extracted downloads against an isolated local Maven repository. Keep the beginner dependency `com.pipelogiq:pipelogiq-sdk` consistent across the SDK README, website and downloadable POM; specialized adapters remain optional.
+Check the [Developers page](https://pipelogiq.com/developers/) and Java installation guide against the current Maven coordinates. In `pipelogiq-landing` run `npm run build` and `npm run check:indexing`. The bundled source archive and demo ZIPs preserve the original `0.5.0` examples. Keep their versions and checksums intact. For a new archive, regenerate it from its source project and compile an extracted consumer before updating any download link. Use `com.pipelogiq:pipelogiq-sdk` for standalone consumers.
 
 ## Protected manual staging
 

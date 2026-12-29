@@ -10,7 +10,7 @@ The optional `pipelogiq-sdk-spring-boot-starter` integrates a dedicated worker s
 </dependency>
 ```
 
-The starter includes `pipelogiq-sdk`, so you do not also need individual HTTP/AMQP dependencies. Install this source build locally first if it has not been published to your registry. See the [compilable Spring example](../examples/README.md).
+The starter includes `pipelogiq-sdk`, so you do not also need individual HTTP/AMQP dependencies. Version `0.5.1` resolves directly from [Maven Central](https://repo.maven.apache.org/maven2/com/pipelogiq/pipelogiq-sdk-spring-boot-starter/) (for offline or local checkout builds, run `./mvnw -pl sdk-spring-boot-starter -am install`). See the [compilable Spring example](../examples/README.md).
 
 ## Configure and register stage beans
 

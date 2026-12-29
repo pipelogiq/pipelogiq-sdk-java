@@ -2,7 +2,9 @@
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-parent</artifactId><version>0.5.1</version></parent>
   <artifactId>pipelogiq-sdk-testing</artifactId>
-  <name>Pipelogiq Testing SDK</name>
+  <name>Pipelogiq Java SDK Testing</name>
+  <description>Optional deterministic test harness (AgentTestHarness and MockLlmPlanner) for testing Pipelogiq Java AI agent workflows offline without a real LLM or server.</description>
+  <url>https://github.com/pipelogiq/pipelogiq-sdk-java/tree/main/sdk-testing</url>
   <dependencies>
     <dependency><groupId>com.pipelogiq</groupId><artifactId>pipelogiq-sdk-agent</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>

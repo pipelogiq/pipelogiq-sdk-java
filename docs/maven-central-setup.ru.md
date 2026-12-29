@@ -178,7 +178,7 @@ python3 scripts/prepare_release.py --unsigned
 
 Эти команды ничего не загружают в Central. Пакетные проверки очищают предыдущие Maven targets; сохраните нужные отчёты перед следующей сборкой. CI сохраняет их автоматически. Пропущенные live-тесты инфраструктуры не считаются успешными; отдельный прогон описан в [руководстве по тестированию](testing.md). Результаты последней переработки API отделены от старого отчёта и сохранены в [проверке упрощённого SDK](ergonomics-verification.md). Фактический прогон этого release gate зафиксирован в [отчёте готовности от 8 октября 2026 года](release-readiness-2026-10-08.md).
 
-Перед выпуском пройдите [запускаемые примеры](../examples/README.md): обычный worker, создание pipeline, validation failure, повтор с тем же idempotency key, расписание и deterministic agent harness. После изменений SDK или примеров обновите Java-раздел и ZIP-архивы в соседнем `pipelogiq-landing`: `python3 scripts/build-java-downloads.py`, затем `python3 scripts/build-java-downloads.py --check` и проверки сайта. Основная зависимость в README, на сайте и в скачиваемом POM должна быть одинаковой: `com.pipelogiq:pipelogiq-sdk:0.5.1`.
+Перед выпуском пройдите [запускаемые примеры](../examples/README.md): обычный worker, создание pipeline, validation failure, повтор с тем же idempotency key, расписание и deterministic agent harness. После изменений проверьте инструкции в `pipelogiq-landing` и запустите `npm run build` и `npm run check:indexing`. Для нового проекта используйте `com.pipelogiq:pipelogiq-sdk:0.5.1`. ZIP-архивы с примерами версии `0.5.0` сохраняют исходные зависимости.
 
 Также дождитесь успешного **Java SDK CI** для выбранного commit на GitHub.
 
