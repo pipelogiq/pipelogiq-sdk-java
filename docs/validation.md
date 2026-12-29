@@ -16,7 +16,7 @@ The Java SDK is implemented as seven Maven libraries, with separate compilable e
 | Binary and source packages | **7 JARs + 7 source JARs**, SHA-256 recorded | `artifacts/maven-repository/io/pipelogiq/` |
 | Aggregate Javadoc | Generated successfully | `target/reports/apidocs/index.html` |
 | .NET source regression after Anthropic pricing fix | **181 passed, 0 skipped** with Lab Redis/PostgreSQL | `artifacts/final-verification/java-sdk-dotnet-regression-live.log` |
-| Refreshed .NET NuGet packages and VesselOps | **256 × 6 SDK tests**, 10 Lab scenarios, 15 VesselOps pipelines, Core 32 × 2, two Docker builds; local `.2` packages verified | [Package refresh report](../../pipelogiq-sdk-lab/docs/run-2026-09-16-refresh.md) |
+| Refreshed .NET NuGet packages and VesselOps | **256 × 6 SDK tests**, 10 Lab scenarios, 15 VesselOps pipelines, Core 32 × 2, two Docker builds; local `.2` packages verified | Package refresh report (local path `../../pipelogiq-sdk-lab/docs/run-2026-09-16-refresh.md`) |
 | Verification-script regressions | **11 Python tests passed**, including stale/no-test/skip/failure cases | `python3 -m unittest discover -s scripts -p 'test_*.py' -v` |
 | Real Maven negative checks | Nonexistent selected test and `MAVEN_ARGS=-DskipTests` consumer both rejected; old PASS manifest removed | `artifacts/final-verification/negative-*.log` |
 | Go API/store after rejected-approval fix | Full `-race -count=2` passed twice, focused new regressions `-race -count=3`; includes migrated real PostgreSQL | Adjacent server store tests and active Lab server rebuild |

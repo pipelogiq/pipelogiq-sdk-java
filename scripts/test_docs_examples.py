@@ -63,6 +63,17 @@ class DocsAndMetadataTests(unittest.TestCase):
                     self.assertIn(expected, java)
                 self.assertNotRegex(text, r"v0\.5\.0\+|or later 0\.5\.x")
 
+    def test_consumer_guide_matches_runtime_coordinates_and_examples(self):
+        guide = (ROOT / "docs/getting-started.md").read_text()
+        pom = ET.fromstring(code_blocks(guide, "xml")[0])
+        dependency = pom.find("pom:dependencies/pom:dependency", NS)
+        self.assertEqual(dependency.findtext("pom:groupId", "", NS), "com.pipelogiq")
+        self.assertEqual(dependency.findtext("pom:artifactId", "", NS), artifact_id("runtime"))
+        self.assertEqual(dependency.findtext("pom:version", "", NS), self.version)
+        for main in ("OrdersApp", "SubmitOrder"):
+            self.assertIn("class " + main, guide)
+            self.assertIn("example." + main, guide)
+
     def test_root_readme_producer_matches_success_signal_and_documents_private_amqp(self):
         text = (ROOT / "README.md").read_text()
         producer = code_blocks(text, "java")[1]

@@ -6,9 +6,9 @@ This report preserves the original release evidence. Current local preparation a
 
 ## Verified artifacts
 
-- Seven binary JARs, seven source JARs, seven Javadoc JARs and eight POMs (including the parent): [`artifacts/releases/0.5.0`](../artifacts/releases/0.5.0/).
-- [Release manifest with SHA-256](../artifacts/releases/0.5.0/manifest.json).
-- [Independent package-consumer evidence](../artifacts/releases/0.5.0/package-verification.json). Both tests passed; all seven SDK modules were loaded from JARs in the isolated Maven repository, without project references. Java 17 bytecode was checked.
+- Seven binary JARs, seven source JARs, seven Javadoc JARs and eight POMs (including the parent): `artifacts/releases/0.5.0` (local path `../artifacts/releases/0.5.0/`).
+- Release manifest with SHA-256 (local path `../artifacts/releases/0.5.0/manifest.json`).
+- Independent package-consumer evidence (local path `../artifacts/releases/0.5.0/package-verification.json`). Both tests passed; all seven SDK modules were loaded from JARs in the isolated Maven repository, without project references. Java 17 bytecode was checked.
 - Internal SDK dependency and parent versions resolve to `0.5.0`. Package verification reads the reactor version from the parent POM, so it cannot silently keep an old hardcoded preview version.
 
 The local Maven repository remains available under `artifacts/maven-repository`. The release archive contains the same verified binary/source JARs, plus per-module Javadoc JARs. Registry metadata, namespace ownership, signing and publication are separate release operations.
@@ -17,16 +17,16 @@ The local Maven repository remains available under `artifacts/maven-repository`.
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| Clean reactor and real Lab on JDK 17.0.20.1 | **182 passed, 0 failures/errors/skips** | [Archived summary and XML](../artifacts/releases/0.5.0/lab-ea93d8dc7930/) |
-| Clean reactor and real Lab on JDK 21.0.12.1 | **182 passed, 0 failures/errors/skips** | [Archived summary and XML](../artifacts/releases/0.5.0/lab-159f8723f5a9/) |
-| Independent installed-package consumer | **2 passed** | [Log](../artifacts/releases/0.5.0/package-verification.log) |
-| Verification scripts | **12 Python tests passed** | [Log](../artifacts/releases/0.5.0/sdk-release-0.5.0-java-python.log) |
-| .NET → Java → .NET session and memory exchange | **2 Java tests plus .NET write/read assertions passed**, real Redis and PostgreSQL | [Log](../artifacts/releases/0.5.0/sdk-release-0.5.0-cross-language.log) |
-| Module documentation | **7 Javadoc JARs generated** | Release archive and [generation log](../artifacts/releases/0.5.0/sdk-release-0.5.0-java-javadoc.log) |
+| Clean reactor and real Lab on JDK 17.0.20.1 | **182 passed, 0 failures/errors/skips** | Archived summary and XML (local path `../artifacts/releases/0.5.0/lab-ea93d8dc7930/`) |
+| Clean reactor and real Lab on JDK 21.0.12.1 | **182 passed, 0 failures/errors/skips** | Archived summary and XML (local path `../artifacts/releases/0.5.0/lab-159f8723f5a9/`) |
+| Independent installed-package consumer | **2 passed** | Log (local path `../artifacts/releases/0.5.0/package-verification.log`) |
+| Verification scripts | **12 Python tests passed** | Log (local path `../artifacts/releases/0.5.0/sdk-release-0.5.0-java-python.log`) |
+| .NET → Java → .NET session and memory exchange | **2 Java tests plus .NET write/read assertions passed**, real Redis and PostgreSQL | Log (local path `../artifacts/releases/0.5.0/sdk-release-0.5.0-cross-language.log`) |
+| Module documentation | **7 Javadoc JARs generated** | Release archive and generation log (local path `../artifacts/releases/0.5.0/sdk-release-0.5.0-java-javadoc.log`) |
 
 The full suites exercise live HTTP/AMQP workers, execution metadata, leases, context patches, retries, events, idempotency, dynamic append, cancellation, approvals, agents, stores and actual clock-driven cron/interval/once schedules. Model/provider and Telegram adapters use loopback fixtures; live provider accounts, delivery quality and sustained production load are not claimed. Java 25 has not been tested in this release run.
 
-The cross-language fixture builds both SDKs' current source; installed-package behavior is separately checked by the package consumers and the .NET Lab. The [joint 0.5.0 report](../../pipelogiq-sdk-lab/docs/run-2026-09-17-0.5.0.md) also records .NET packages and VesselOps.
+The cross-language fixture builds both SDKs' current source; installed-package behavior is separately checked by the package consumers and the .NET Lab. The joint 0.5.0 report (local path `../../pipelogiq-sdk-lab/docs/run-2026-09-17-0.5.0.md`) also records .NET packages and VesselOps.
 
 Source fingerprint over sorted repository-relative Java and POM paths and contents, separated by zero bytes, excluding generated directories (115 files):
 
@@ -43,7 +43,7 @@ At this recheck, before the subsequent repository metadata and publishing-profil
 - Fresh isolated package consumer: **2 passed**, seven binary/source JAR pairs and eight POMs verified as `0.5.0`.
 - Fresh module documentation: **7 Javadoc JARs generated and checked**.
 
-The [recheck summary and logs](../artifacts/release-check-2026-09-18/) are separate from the original archive. Live Lab suites, cross-language exchange and JDK 17 were not rerun in this packaging check. No registry publication or release tagging was performed.
+The recheck summary and logs (local path `../artifacts/release-check-2026-09-18/`) are separate from the original archive. Live Lab suites, cross-language exchange and JDK 17 were not rerun in this packaging check. No registry publication or release tagging was performed.
 
 ## Publishing preparation — 2026-09-18
 
@@ -58,7 +58,7 @@ The canonical GitHub remote, URL/SCM/developer metadata, signing profile, local 
 
 Current Java/POM fingerprint (115 files): `939f732da5c1c65a760b33a112153fa0b5379a8afbeb8b5a34f74e7951cfa479`.
 
-The [readiness summary and logs](../artifacts/release-readiness-2026-09-18/) record these later checks. Maven Central returned 404 for all eight expected `0.5.0` POMs during the check. A real Central account/namespace, publisher signing key and protected GitHub environment still require external setup described in [releasing.md](releasing.md); no commit, tag, push, upload or public release was performed.
+The readiness summary and logs (local path `../artifacts/release-readiness-2026-09-18/`) record these later checks. Maven Central returned 404 for all eight expected `0.5.0` POMs during the check. A real Central account/namespace, publisher signing key and protected GitHub environment still require external setup described in [releasing.md](releasing.md); no commit, tag, push, upload or public release was performed.
 
 ## Agent runtime and assistant compatibility recheck — 2026-11-23
 

@@ -41,7 +41,7 @@ For a new consumer project, use this `pom.xml`:
 </project>
 ```
 
-**Building from source (optional):** if you are testing local changes or running offline without Maven Central, run `./mvnw install` from the SDK repository root to install artifacts into your local Maven repository.
+**Building from source (optional)** — For local changes, run `./mvnw install` from the SDK repository root. The wrapper, plugins and third-party dependencies must be available before an offline build. Use `./mvnw -o install` only after priming the cache.
 
 Alternatively run the repository's [examples module](../examples/README.md), which contains the maintained, compilable applications. Its shortest producer is [CreateOrder.java](../examples/src/main/java/io/pipelogiq/sdk/examples/CreateOrder.java); the cookbook adds argument-driven inspection, retries, independent contracts and schedule management.
 

@@ -2,6 +2,8 @@
 
 Schedules create pipelines on the server. The worker only registers the stage handlers; it does not need an in-process timer, cron library or a permanently running producer. Use the same `PipelogiqClient` and stage contracts as for ordinary pipelines.
 
+On server `v0.5.2` an automatic tick is recorded as `Skipped` with reason `NoWorker` if the application has no live worker. This check runs before overlap handling and considers application-level liveness. Verify that workers also register the required handlers.
+
 ## Run every weekday at a local time
 
 Place this code inside a producer method. `ValidateOrder`, `RecordOrder` and `Order` are defined in [getting started](getting-started.md).
@@ -48,15 +50,17 @@ These are chain fragments, not standalone Java statements. Intervals require who
 
 Choose policy explicitly when its behavior matters to the business; omitted fields use server defaults.
 
-| API | Intended server policy |
+| API | Server v0.5.2 behavior |
 | --- | --- |
 | `OverlapPolicy.SKIP` | Skip an occurrence while an earlier scheduled pipeline is active |
-| `OverlapPolicy.QUEUE` | Queue overlapping occurrences |
+| `OverlapPolicy.QUEUE` | Accepted, but cannot guarantee a cross-run wait. The scheduler stores a numeric dependency while dispatch matches stage names within one pipeline. |
 | `OverlapPolicy.REPLACE` | Replace the active scheduled run according to server cancellation policy |
 | `OverlapPolicy.ALLOW` | Allow concurrent runs |
-| `CatchupPolicy.NONE` | Do not recover missed occurrences |
-| `CatchupPolicy.ONE` | Recover one missed occurrence |
-| `CatchupPolicy.ALL` | Recover missed occurrences within the configured catch-up bound |
+| `CatchupPolicy.NONE` | Select the latest enumerated tick and skip earlier ones |
+| `CatchupPolicy.ONE` | Select the latest enumerated tick and label it Catchup if earlier ticks were skipped |
+| `CatchupPolicy.ALL` | Select the most recent bounded set of enumerated ticks in chronological order |
+
+The server enumerates up to 1,000 missed ticks from the stored cursor, then replans from now after truncation. Jitter can shift the recorded firing time. Use zero for predictable time boundaries.
 
 Use `.catchup(CatchupPolicy.ALL, 20)` to bound catch-up; explicit maximum must be 1–1000. `.jitter(Duration.ofSeconds(15))` requests a spread in firing time; jitter accepts whole seconds from 0 to 3600. The SDK sends policy, while the server decides actual scheduling and concurrency. Replacement does not forcibly terminate arbitrary worker code; external side effects still need idempotency.
 
